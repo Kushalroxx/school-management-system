@@ -5,6 +5,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to seed a development admin account in production.")
   process.exit(1)

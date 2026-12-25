@@ -3,7 +3,9 @@
   "name": "school-management-system",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-24",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -12,13 +14,13 @@
     "enabled": true
   },
   "vars": {
-    "BETTER_AUTH_URL": "http://localhost:3000"
+    "BETTER_AUTH_URL": "https://school-management-system.manage-school.workers.dev"
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "school-management-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "92c09d84-a665-4a59-9cd3-32836249cb33",
       "migrations_dir": "drizzle"
     }
   ]

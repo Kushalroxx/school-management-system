@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { eq } from "drizzle-orm"
 
 import { assertAdmin } from "@/lib/auth/session"
-import { db } from "@/lib/db"
+import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
   boardRules,
@@ -38,6 +38,7 @@ export async function createFeeStructureAction(
     }
   }
 
+  const db = getDb()
   const [classOffering] = await db
     .select({ id: academicYearClasses.id })
     .from(academicYearClasses)
@@ -104,13 +105,11 @@ export async function createFeeStructureAction(
 
   const { amount, ...fee } = parsed.data
   try {
-    db.insert(feeStructures)
-      .values({
-        ...fee,
-        amountPaise: amount,
-        createdAt: new Date().toISOString(),
-      })
-      .run()
+    await db.insert(feeStructures).values({
+      ...fee,
+      amountPaise: amount,
+      createdAt: new Date().toISOString(),
+    })
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {

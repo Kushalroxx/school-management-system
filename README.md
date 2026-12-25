@@ -1,33 +1,61 @@
 # School Management System
 
-## Local setup
+Next.js 16 application with shadcn/ui, Drizzle ORM, Better Auth, and Cloudflare Workers / D1 deployment via `@opennextjs/cloudflare`.
 
-1. Copy `.env.example` to `.env.local`.
-2. Generate a unique Better Auth secret and set it as `BETTER_AUTH_SECRET`:
-   `npx auth@latest secret`
-3. Set `BETTER_AUTH_URL` to the application origin and configure `DATABASE_PATH`.
-4. Generate and apply the Drizzle migrations:
-   `npm run db:generate` followed by `npm run db:migrate`.
-5. Create the first administrator with the Better Auth CLI. It prompts for the
-   password when `--password` is omitted:
-   `npx auth@latest create-admin --config ./lib/auth/config.ts --email admin@example.com --name "School Administrator" --role admin --data '{"username":"admin","displayUsername":"admin"}'`
-6. Start the application with `npm run dev` and sign in at `/login`.
+## Adding UI components
 
-Public account registration is disabled. Administrators create teacher accounts
-and assign roles in the admin setup. Sign-in accepts a username or email with a
-password; Better Auth manages password hashing, sessions and password reset
-tokens.
+```bash
+npx shadcn@latest add button
+```
 
-Password recovery sends expiring reset links through SMTP. Configure
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and
-`SMTP_FROM` before enabling this workflow. Use HTTPS for `BETTER_AUTH_URL` in
-production.
+## Cloudflare Workers & D1 setup
 
-The academic setup uses a shared class catalogue linked to individual academic
-years. Sections, streams, subjects, board rules, fees and teacher assignments
-are scoped to those year/class offerings. Academic mutations are implemented
-as authenticated Server Actions.
+### Local development
 
-The current database driver is SQLite with WAL mode and a local database file.
-This supports a single application instance; move to a shared database such as
-PostgreSQL before scaling horizontally.
+1. Copy `.dev.vars.example` to `.dev.vars` and set a strong random `BETTER_AUTH_SECRET`.
+2. Generate Cloudflare binding types:
+   ```bash
+   npm run cf:typegen
+   ```
+3. Apply Drizzle migrations to the local D1 emulator:
+   ```bash
+   npm run db:migrate:local
+   ```
+4. Seed a development admin account (local D1 only) for testing `/login` and `/admin/dashboard`:
+   ```bash
+   npm run db:seed:admin
+   ```
+   Default dev credentials (override via `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD`):
+   - **Email:** `admin@example.com`
+   - **Username:** `admin`
+   - **Password:** `Admin@12345678`
+
+   > **Warning:** This script is strictly for local development (`--local` only) and refuses to run when `NODE_ENV=production`. Re-running it updates/resets the existing dev admin account.
+5. Run the Next.js dev server (uses local D1 via `initOpenNextCloudflareForDev()`):
+   ```bash
+   npm run dev
+   ```
+6. Preview inside the local Cloudflare Workers runtime (`workerd`):
+   ```bash
+   npm run cf:preview
+   ```
+
+### Database migrations
+
+- Generate a new SQL migration from `lib/db/schema.ts`: `npm run db:generate`
+- Apply migrations locally: `npm run db:migrate:local`
+- Apply migrations to production D1: `npm run db:migrate:remote`
+- Optional remote Drizzle Studio: set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_DATABASE_ID`, and `CLOUDFLARE_D1_TOKEN`, then run `npm run db:studio:remote`
+
+### First-time remote deployment
+
+1. `npx wrangler login`
+2. `npx wrangler d1 create school-management-db`
+3. Replace the placeholder `database_id` (and update `vars.BETTER_AUTH_URL` to your production URL) in `wrangler.jsonc`
+4. `npx wrangler secret put BETTER_AUTH_SECRET`
+5. `npm run db:migrate:remote`
+6. `npm run cf:deploy`
+
+### Password reset emails
+
+Outbound SMTP (`nodemailer`) is not supported on Cloudflare Workers. `lib/services/auth-email.ts` currently throws `AuthEmailConfigurationError` until wired to an HTTP email provider (e.g., Resend, Brevo, Postmark) or Cloudflare Email Workers.

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { eq } from "drizzle-orm"
 
 import { assertAdmin } from "@/lib/auth/session"
-import { db } from "@/lib/db"
+import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
   academicYears,
@@ -38,10 +38,11 @@ export async function createClassAction(
     }
   }
 
+  const db = getDb()
   try {
-    db.insert(classes)
+    await db
+      .insert(classes)
       .values({ ...parsed.data, createdAt: new Date().toISOString() })
-      .run()
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -79,6 +80,7 @@ export async function addClassToAcademicYearAction(
     }
   }
 
+  const db = getDb()
   const [year] = await db
     .select({ id: academicYears.id })
     .from(academicYears)
@@ -98,9 +100,9 @@ export async function addClassToAcademicYearAction(
   }
 
   try {
-    db.insert(academicYearClasses)
+    await db
+      .insert(academicYearClasses)
       .values({ ...parsed.data, createdAt: new Date().toISOString() })
-      .run()
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -139,6 +141,7 @@ export async function createSectionAction(
     }
   }
 
+  const db = getDb()
   const [classOffering] = await db
     .select({ id: academicYearClasses.id })
     .from(academicYearClasses)
@@ -152,9 +155,9 @@ export async function createSectionAction(
   }
 
   try {
-    db.insert(sections)
+    await db
+      .insert(sections)
       .values({ ...parsed.data, createdAt: new Date().toISOString() })
-      .run()
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -189,6 +192,7 @@ export async function createStreamAction(
     }
   }
 
+  const db = getDb()
   const [classOffering] = await db
     .select({
       id: academicYearClasses.id,
@@ -211,9 +215,9 @@ export async function createStreamAction(
   }
 
   try {
-    db.insert(streams)
+    await db
+      .insert(streams)
       .values({ ...parsed.data, createdAt: new Date().toISOString() })
-      .run()
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {

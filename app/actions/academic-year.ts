@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { eq } from "drizzle-orm"
 
 import { assertAdmin } from "@/lib/auth/session"
-import { db } from "@/lib/db"
+import { getDb } from "@/lib/db"
 import { academicYears } from "@/lib/db/schema"
 import { isDatabaseConstraintError } from "@/lib/services/academic"
 import {
@@ -33,24 +33,28 @@ export async function createAcademicYearAction(
     }
   }
 
+  const db = getDb()
   const now = new Date().toISOString()
   try {
-    db.transaction((tx) => {
-      if (parsed.data.isActive) {
-        tx.update(academicYears)
+    if (parsed.data.isActive) {
+      await db.batch([
+        db
+          .update(academicYears)
           .set({ isActive: false, updatedAt: now })
-          .where(eq(academicYears.isActive, true))
-          .run()
-      }
-
-      tx.insert(academicYears)
-        .values({
+          .where(eq(academicYears.isActive, true)),
+        db.insert(academicYears).values({
           ...parsed.data,
           createdAt: now,
           updatedAt: now,
-        })
-        .run()
-    })
+        }),
+      ])
+    } else {
+      await db.insert(academicYears).values({
+        ...parsed.data,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -77,34 +81,28 @@ export async function activateAcademicYearAction(formData: FormData) {
     throw new Error("A valid academic year is required.")
   }
 
+  const db = getDb()
   const now = new Date().toISOString()
-  const activated = db.transaction((tx) => {
-    const [year] = tx
-      .select({ id: academicYears.id })
-      .from(academicYears)
-      .where(eq(academicYears.id, yearId))
-      .limit(1)
-      .all()
+  const [year] = await db
+    .select({ id: academicYears.id })
+    .from(academicYears)
+    .where(eq(academicYears.id, yearId))
+    .limit(1)
 
-    if (!year) {
-      return false
-    }
-
-    tx.update(academicYears)
-      .set({ isActive: false, updatedAt: now })
-      .where(eq(academicYears.isActive, true))
-      .run()
-    tx.update(academicYears)
-      .set({ isActive: true, updatedAt: now })
-      .where(eq(academicYears.id, yearId))
-      .run()
-
-    return true
-  })
-
-  if (!activated) {
+  if (!year) {
     throw new Error("The selected academic year does not exist.")
   }
+
+  await db.batch([
+    db
+      .update(academicYears)
+      .set({ isActive: false, updatedAt: now })
+      .where(eq(academicYears.isActive, true)),
+    db
+      .update(academicYears)
+      .set({ isActive: true, updatedAt: now })
+      .where(eq(academicYears.id, yearId)),
+  ])
 
   revalidatePath("/admin/academic-setup")
   revalidatePath("/admin/academic-setup/academic-years")

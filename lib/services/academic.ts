@@ -2,7 +2,7 @@ import "server-only"
 
 import { asc, desc, eq } from "drizzle-orm"
 
-import { db } from "@/lib/db"
+import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
   academicYears,
@@ -20,15 +20,36 @@ import {
 const listLimit = 200
 
 export function isDatabaseConstraintError(error: unknown): boolean {
-  if (!(error instanceof Error) || !("code" in error)) {
-    return false
+  const seen = new Set<unknown>()
+  let current: unknown = error
+
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current)
+    const err = current as {
+      code?: unknown
+      message?: unknown
+      cause?: unknown
+    }
+    if (
+      typeof err.code === "string" &&
+      err.code.startsWith("SQLITE_CONSTRAINT")
+    ) {
+      return true
+    }
+    if (
+      typeof err.message === "string" &&
+      /(UNIQUE|CHECK|FOREIGN KEY|NOT NULL) constraint failed/i.test(err.message)
+    ) {
+      return true
+    }
+    current = err.cause
   }
 
-  const code = error.code
-  return typeof code === "string" && code.startsWith("SQLITE_CONSTRAINT")
+  return false
 }
 
 export async function getAcademicYears() {
+  const db = getDb()
   return db
     .select()
     .from(academicYears)
@@ -37,6 +58,7 @@ export async function getAcademicYears() {
 }
 
 export async function getClasses() {
+  const db = getDb()
   return db
     .select({
       id: classes.id,
@@ -49,6 +71,7 @@ export async function getClasses() {
 }
 
 export async function getClassOfferings() {
+  const db = getDb()
   return db
     .select({
       id: academicYearClasses.id,
@@ -70,6 +93,7 @@ export async function getClassOfferings() {
 }
 
 export async function getStreams() {
+  const db = getDb()
   return db
     .select({
       id: streams.id,
@@ -98,6 +122,7 @@ export async function getStreams() {
 }
 
 export async function getSections() {
+  const db = getDb()
   return db
     .select({
       id: sections.id,
@@ -127,6 +152,7 @@ export async function getSections() {
 }
 
 export async function getSubjects() {
+  const db = getDb()
   return db
     .select({
       id: subjects.id,
@@ -159,6 +185,7 @@ export async function getSubjects() {
 }
 
 export async function getBoardRules() {
+  const db = getDb()
   return db
     .select({
       id: boardRules.id,
@@ -188,6 +215,7 @@ export async function getBoardRules() {
 }
 
 export async function getFeeStructures() {
+  const db = getDb()
   return db
     .select({
       id: feeStructures.id,
@@ -222,6 +250,7 @@ export async function getFeeStructures() {
 }
 
 export async function getTeachers() {
+  const db = getDb()
   return db
     .select({
       id: teachers.id,
@@ -245,6 +274,7 @@ export async function getTeachers() {
 }
 
 export async function getTeacherAssignments() {
+  const db = getDb()
   return db
     .select({
       id: teacherAssignments.id,
@@ -279,6 +309,7 @@ export async function getTeacherAssignments() {
 }
 
 export async function getSetupOptions() {
+  const db = getDb()
   const [years, classRows, streamRows, sectionRows, subjectRows] =
     await Promise.all([
       db

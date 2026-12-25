@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { eq } from "drizzle-orm"
 
 import { assertAdmin } from "@/lib/auth/session"
-import { db } from "@/lib/db"
+import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
   boardRules,
@@ -38,6 +38,7 @@ export async function createSubjectAction(
     }
   }
 
+  const db = getDb()
   const [classOffering] = await db
     .select({ id: academicYearClasses.id })
     .from(academicYearClasses)
@@ -71,12 +72,10 @@ export async function createSubjectAction(
   }
 
   try {
-    db.insert(subjects)
-      .values({
-        ...parsed.data,
-        createdAt: new Date().toISOString(),
-      })
-      .run()
+    await db.insert(subjects).values({
+      ...parsed.data,
+      createdAt: new Date().toISOString(),
+    })
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -118,6 +117,7 @@ export async function saveBoardRuleAction(
     }
   }
 
+  const db = getDb()
   const [classOffering] = await db
     .select({ id: academicYearClasses.id })
     .from(academicYearClasses)
@@ -132,13 +132,13 @@ export async function saveBoardRuleAction(
 
   const { academicYearClassId, ...rule } = parsed.data
   const now = new Date().toISOString()
-  db.insert(boardRules)
+  await db
+    .insert(boardRules)
     .values({ academicYearClassId, ...rule, updatedAt: now })
     .onConflictDoUpdate({
       target: [boardRules.academicYearClassId],
       set: { ...rule, updatedAt: now },
     })
-    .run()
 
   revalidatePath("/admin/academic-setup")
   revalidatePath("/admin/academic-setup/board-rules")

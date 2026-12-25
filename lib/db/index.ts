@@ -1,21 +1,14 @@
 import "server-only"
 
-import Database from "better-sqlite3"
-import { drizzle } from "drizzle-orm/better-sqlite3"
-import path from "node:path"
+import { getCloudflareContext } from "@opennextjs/cloudflare"
+import { drizzle } from "drizzle-orm/d1"
+import { cache } from "react"
 
 import * as schema from "./schema"
 
-const databasePath = path.resolve(
-  /* turbopackIgnore: true */
-  process.env.DATABASE_PATH ?? "./sqlite.db"
-)
-const sqlite = new Database(databasePath)
-
-sqlite.pragma("foreign_keys = ON")
-sqlite.pragma("journal_mode = WAL")
-sqlite.pragma("busy_timeout = 5000")
-
-export const db = drizzle(sqlite, {
-  schema,
+export const getDb = cache(() => {
+  const { env } = getCloudflareContext()
+  return drizzle(env.DB, { schema })
 })
+
+export type Database = ReturnType<typeof getDb>

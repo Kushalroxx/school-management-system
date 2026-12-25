@@ -6,8 +6,8 @@ import { headers } from "next/headers"
 import { and, eq } from "drizzle-orm"
 
 import { assertAdmin } from "@/lib/auth/session"
-import { auth } from "@/lib/auth/config"
-import { db } from "@/lib/db"
+import { getAuth } from "@/lib/auth/config"
+import { getDb } from "@/lib/db"
 import {
   sections,
   subjects,
@@ -63,6 +63,8 @@ export async function createTeacherAction(
     }
   }
 
+  const auth = getAuth()
+  const db = getDb()
   const requestHeaders = await headers()
   let userId: string | undefined
   try {
@@ -81,13 +83,11 @@ export async function createTeacherAction(
     })
     userId = result.user.id
 
-    db.insert(teachers)
-      .values({
-        userId,
-        employeeCode: parsed.data.employeeCode,
-        createdAt: new Date().toISOString(),
-      })
-      .run()
+    await db.insert(teachers).values({
+      userId,
+      employeeCode: parsed.data.employeeCode,
+      createdAt: new Date().toISOString(),
+    })
   } catch (error) {
     if (userId) {
       try {
@@ -146,6 +146,7 @@ export async function createTeacherAssignmentAction(
     }
   }
 
+  const db = getDb()
   const [teacher] = await db
     .select({ id: teachers.id })
     .from(teachers)
@@ -188,13 +189,11 @@ export async function createTeacherAssignmentAction(
   }
 
   try {
-    db.insert(teacherAssignments)
-      .values({
-        ...parsed.data,
-        academicYearClassId: sectionSubject.sectionOfferingId,
-        createdAt: new Date().toISOString(),
-      })
-      .run()
+    await db.insert(teacherAssignments).values({
+      ...parsed.data,
+      academicYearClassId: sectionSubject.sectionOfferingId,
+      createdAt: new Date().toISOString(),
+    })
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {

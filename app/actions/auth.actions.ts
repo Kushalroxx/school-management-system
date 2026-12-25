@@ -4,7 +4,7 @@ import { APIError } from "better-auth/api"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
-import { auth } from "@/lib/auth/config"
+import { getAuth } from "@/lib/auth/config"
 import {
   assertPasswordResetEmailConfigured,
   AuthEmailConfigurationError,
@@ -34,6 +34,7 @@ export async function loginAction(
 
   try {
     const requestHeaders = await headers()
+    const auth = getAuth()
     if (parsed.data.identifier.includes("@")) {
       await auth.api.signInEmail({
         body: {
@@ -62,7 +63,8 @@ export async function loginAction(
 }
 
 export async function logoutAction() {
-  await auth.api.signOut({ headers: await headers() })
+  const requestHeaders = await headers()
+  await getAuth().api.signOut({ headers: requestHeaders })
   redirect("/login")
 }
 
@@ -87,12 +89,13 @@ export async function requestPasswordResetAction(
     throw error
   }
 
-  await auth.api.requestPasswordReset({
+  const requestHeaders = await headers()
+  await getAuth().api.requestPasswordReset({
     body: {
       email: parsed.data.email,
       redirectTo: "/reset-password",
     },
-    headers: await headers(),
+    headers: requestHeaders,
   })
 
   return {
@@ -120,12 +123,13 @@ export async function resetPasswordAction(
   }
 
   try {
-    await auth.api.resetPassword({
+    const requestHeaders = await headers()
+    await getAuth().api.resetPassword({
       body: {
         token: parsed.data.token,
         newPassword: parsed.data.password,
       },
-      headers: await headers(),
+      headers: requestHeaders,
     })
   } catch (error) {
     if (error instanceof APIError) {

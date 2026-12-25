@@ -3,11 +3,12 @@ import "server-only"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
-import { auth } from "@/lib/auth/config"
+import { getAuth } from "@/lib/auth/config"
 import type { UserRole } from "@/lib/auth/permissions"
 
 export async function getCurrentSession() {
-  return auth.api.getSession({ headers: await headers() })
+  const requestHeaders = await headers()
+  return getAuth().api.getSession({ headers: requestHeaders })
 }
 
 export async function requireUser() {

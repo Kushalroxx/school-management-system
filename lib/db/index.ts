@@ -1,6 +1,21 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import "server-only"
 
-const sqlite = new Database("./sqlite.db");
+import Database from "better-sqlite3"
+import { drizzle } from "drizzle-orm/better-sqlite3"
+import path from "node:path"
 
-export const db = drizzle(sqlite);
+import * as schema from "./schema"
+
+const databasePath = path.resolve(
+  /* turbopackIgnore: true */
+  process.env.DATABASE_PATH ?? "./sqlite.db"
+)
+const sqlite = new Database(databasePath)
+
+sqlite.pragma("foreign_keys = ON")
+sqlite.pragma("journal_mode = WAL")
+sqlite.pragma("busy_timeout = 5000")
+
+export const db = drizzle(sqlite, {
+  schema,
+})

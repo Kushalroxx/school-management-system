@@ -1,5 +1,4 @@
 # School Management System — ERD (MVP)
-```mermaid
 erDiagram
     USER_ACCOUNT ||--o{ APPLICATION : reviews
     USER_ACCOUNT o|--o| STUDENT : account_for

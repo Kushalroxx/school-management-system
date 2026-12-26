@@ -437,6 +437,22 @@ export const admissionApplications = sqliteTable(
   ]
 )
 
+export const admissionPhotoUploads = sqliteTable(
+  "admission_photo_uploads",
+  {
+    fileKey: text("file_key").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    contentType: text("content_type").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("admission_photo_uploads_user_id_index").on(table.userId)]
+)
+
 export const admissionApplicationSubjects = sqliteTable(
   "admission_application_subjects",
   {

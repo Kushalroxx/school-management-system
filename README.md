@@ -25,16 +25,45 @@ reject applications, and place approved students into sections with available
 seats. Placement creates the student record, student ID, roll number and
 enrollment subject records atomically.
 
-Applicant photos are stored outside the public web root in `.data/admission-photos`
-by default. Set `ADMISSION_PHOTO_DIR` to use another private local directory.
-The photo endpoint permits access only to the applicant who owns the application
-or an administrator.
+Applicant photos are uploaded directly from the browser to
+[UploadThing](https://uploadthing.com) through the `/api/uploadthing` file router.
+The server only records upload ownership and stores the UploadThing file key on
+the application, so no image files are written to the Worker filesystem. The
+photo endpoint permits access only to the applicant who owns the application
+or an administrator, and redirects authorized requests to the stored UploadThing
+file URL.
+
+### UploadThing setup
+
+1. Create an app in the [UploadThing dashboard](https://uploadthing.com/dashboard)
+   and copy its token.
+2. Add `UPLOADTHING_TOKEN` to `.dev.vars` for local development.
+3. For production, store the token as a Worker secret:
+   ```bash
+   npx wrangler secret put UPLOADTHING_TOKEN
+   ```
+4. The callback URL defaults to `${BETTER_AUTH_URL}/api/uploadthing`. If the
+   public URL differs from `BETTER_AUTH_URL`, set `UPLOADTHING_CALLBACK_URL` to
+   `https://<your-domain>/api/uploadthing` instead.
+
+The `admissionPhoto` route accepts one JPEG, PNG or WebP image up to 2 MB from an
+authenticated student. UploadThing file URLs are public by default; access is
+still gated in the app through `/api/admissions/[applicationId]/photo`.
+Previously uploaded `.data/admission-photos` files are local development files
+only and are not migrated automatically; re-upload those photos after switching
+to UploadThing.
+
+Local uploads work with `npm run dev` because UploadThing simulates upload
+callbacks in development. A production build served locally (for example
+`npm run cf:preview` on `localhost`) cannot receive UploadThing callbacks unless
+the site is exposed through a public tunnel and `UPLOADTHING_CALLBACK_URL` is set
+to that tunnel URL. Test production uploads against the deployed Worker URL.
 
 ## Cloudflare Workers & D1 setup
 
 ### Local development
 
-1. Copy `.dev.vars.example` to `.dev.vars` and set a strong random `BETTER_AUTH_SECRET`.
+1. Copy `.dev.vars.example` to `.dev.vars`, set a strong random `BETTER_AUTH_SECRET`, and add your `UPLOADTHING_TOKEN`.
 2. Generate Cloudflare binding types:
    ```bash
    npm run cf:typegen
@@ -92,8 +121,14 @@ or an administrator.
 2. `npx wrangler d1 create school-management-db`
 3. Replace the placeholder `database_id` (and update `vars.BETTER_AUTH_URL` to your production URL) in `wrangler.jsonc`
 4. `npx wrangler secret put BETTER_AUTH_SECRET`
-5. `npm run db:migrate:remote`
-6. `npm run cf:deploy`
+5. `npx wrangler secret put UPLOADTHING_TOKEN`
+6. `npm run db:migrate:remote`
+7. `npm run cf:deploy`
+
+The UploadThing callback URL is derived from `BETTER_AUTH_URL` plus
+`/api/uploadthing`. If you use a custom domain or a different public origin, set
+`UPLOADTHING_CALLBACK_URL` in `wrangler.jsonc` `vars` (or as a secret) to that
+origin's `/api/uploadthing` URL and redeploy.
 
 ### Password reset emails
 

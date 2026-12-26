@@ -50,6 +50,13 @@
       "when": 1798316681065,
       "tag": "0006_crazy_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798318188154,
+      "tag": "0007_public_nicolaos",
+      "breakpoints": true
     }
   ]
 }

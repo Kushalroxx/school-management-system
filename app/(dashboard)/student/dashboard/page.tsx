@@ -161,7 +161,7 @@ export default async function StudentDashboardPage() {
                       {notice.targetLabel}
                     </span>
                     <time className="text-muted-foreground">
-                      {new Date(notice.createdAt).toLocaleDateString("en-IN", {
+                      {new Date(notice.createdAt).toLocaleDateString("en-GB", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -190,10 +190,9 @@ export default async function StudentDashboardPage() {
                   Admission Status
                 </span>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                    APPLICATION_STATUS_STYLE[data.latestApplication.status] ??
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${APPLICATION_STATUS_STYLE[data.latestApplication.status] ??
                     "bg-muted text-foreground"
-                  }`}
+                    }`}
                 >
                   {data.latestApplication.status.replace("_", " ")}
                 </span>

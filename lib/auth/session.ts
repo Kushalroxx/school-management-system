@@ -6,9 +6,13 @@ import { redirect } from "next/navigation"
 import { getAuth } from "@/lib/auth/config"
 import type { UserRole } from "@/lib/auth/permissions"
 
+export async function getSessionFromHeaders(requestHeaders: Headers) {
+  return getAuth().api.getSession({ headers: requestHeaders })
+}
+
 export async function getCurrentSession() {
   const requestHeaders = await headers()
-  return getAuth().api.getSession({ headers: requestHeaders })
+  return getSessionFromHeaders(requestHeaders)
 }
 
 export async function requireUser() {

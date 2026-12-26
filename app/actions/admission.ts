@@ -18,7 +18,8 @@ import {
 } from "@/lib/db/schema"
 import {
   deleteAdmissionPhoto,
-  saveAdmissionPhoto,
+  findAdmissionPhotoUpload,
+  isAllowedAdmissionPhoto,
 } from "@/lib/services/admission-photos"
 import {
   getActiveAdmissionOptions,
@@ -37,61 +38,7 @@ import {
   type AdmissionActionState,
 } from "@/lib/validations/admission"
 
-const maximumPhotoBytes = 2 * 1024 * 1024
-
 class AdmissionStateError extends Error {}
-
-type PhotoFormat = {
-  extension: "jpg" | "png" | "webp"
-}
-
-function getPhotoFormat(file: File): PhotoFormat | null {
-  if (file.type === "image/jpeg") {
-    return { extension: "jpg" }
-  }
-  if (file.type === "image/png") {
-    return { extension: "png" }
-  }
-  if (file.type === "image/webp") {
-    return { extension: "webp" }
-  }
-  return null
-}
-
-async function validatePhoto(file: File) {
-  const format = getPhotoFormat(file)
-  if (!format || file.size === 0 || file.size > maximumPhotoBytes) {
-    return null
-  }
-
-  const data = await file.arrayBuffer()
-  const bytes = new Uint8Array(data)
-  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-  const isPng =
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  const isWebp =
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-
-  if (
-    (format.extension === "jpg" && !isJpeg) ||
-    (format.extension === "png" && !isPng) ||
-    (format.extension === "webp" && !isWebp)
-  ) {
-    return null
-  }
-
-  return { data, format }
-}
 
 function errorState(message: string): AdmissionActionState {
   return { message, success: false }
@@ -205,30 +152,33 @@ export async function saveAdmissionApplicationAction(
     return errorState(validation.issues.join(" "))
   }
 
-  const photoEntry = formData.get("photo")
-  const photoFile =
-    photoEntry instanceof File && photoEntry.size > 0 ? photoEntry : null
-  const photo = photoFile ? await validatePhoto(photoFile) : null
-  if (photoFile && !photo) {
-    return errorState(
-      "Upload a valid JPEG, PNG or WebP photo no larger than 2 MB."
-    )
+  const uploadedPhotoKeyValue = formData.get("photoKey")
+  const uploadedPhotoKey =
+    typeof uploadedPhotoKeyValue === "string" &&
+    uploadedPhotoKeyValue.length > 0
+      ? uploadedPhotoKeyValue
+      : null
+
+  let uploadedPhotoKeyToAttach: string | null = null
+  if (uploadedPhotoKey) {
+    const upload = await findAdmissionPhotoUpload(uploadedPhotoKey, user.id)
+    if (!upload || !isAllowedAdmissionPhoto(upload)) {
+      return errorState(
+        "Upload a valid JPEG, PNG or WebP photo no larger than 2 MB."
+      )
+    }
+    uploadedPhotoKeyToAttach = upload.fileKey
   }
-  if (!existing && !photo) {
+
+  if (!uploadedPhotoKeyToAttach && !existing) {
     return errorState("Upload a student photo to submit the application.")
   }
 
   const now = new Date().toISOString()
   const previousPhotoKey = existing?.photoKey
-  const photoKey = photo
-    ? `admissions/${crypto.randomUUID()}.${photo.format.extension}`
-    : existing?.photoKey
+  const photoKey = uploadedPhotoKeyToAttach ?? existing?.photoKey
   if (!photoKey) {
     return errorState("A student photo is required.")
-  }
-
-  if (photo) {
-    await saveAdmissionPhoto(photoKey, photo.data)
   }
 
   const selectedSubjectIds = [...new Set(parsed.data.subjectIds)]
@@ -284,17 +234,15 @@ export async function saveAdmissionApplicationAction(
           ? await db.batch([
               updateApplication,
               deleteOldSubjects,
-              db
-                .insert(admissionApplicationSubjects)
-                .select(
-                  sql.join(
-                    selectedSubjectIds.map(
-                      (subjectId) =>
-                        sql`select ${existing.id}, ${parsed.data.academicYearClassId}, ${subjectId} where ${activeApplicationGuard}`
-                    ),
-                    sql` union all `
-                  )
-                ),
+              db.insert(admissionApplicationSubjects).select(
+                sql.join(
+                  selectedSubjectIds.map(
+                    (subjectId) =>
+                      sql`select ${existing.id}, ${parsed.data.academicYearClassId}, ${subjectId} where ${activeApplicationGuard}`
+                  ),
+                  sql` union all `
+                )
+              ),
             ])
           : await db.batch([updateApplication, deleteOldSubjects])
 
@@ -327,17 +275,15 @@ export async function saveAdmissionApplicationAction(
         selectedSubjectIds.length > 0
           ? await db.batch([
               insertApplication,
-              db
-                .insert(admissionApplicationSubjects)
-                .select(
-                  sql.join(
-                    selectedSubjectIds.map(
-                      (subjectId) =>
-                        sql`select ${admissionApplications.id}, ${admissionApplications.academicYearClassId}, ${subjectId} from ${admissionApplications} where ${admissionApplications.userId} = ${user.id} and ${admissionApplications.academicYearClassId} = ${parsed.data.academicYearClassId} and ${admissionApplications.status} = 'submitted'`
-                    ),
-                    sql` union all `
-                  )
-                ),
+              db.insert(admissionApplicationSubjects).select(
+                sql.join(
+                  selectedSubjectIds.map(
+                    (subjectId) =>
+                      sql`select ${admissionApplications.id}, ${admissionApplications.academicYearClassId}, ${subjectId} from ${admissionApplications} where ${admissionApplications.userId} = ${user.id} and ${admissionApplications.academicYearClassId} = ${parsed.data.academicYearClassId} and ${admissionApplications.status} = 'submitted'`
+                  ),
+                  sql` union all `
+                )
+              ),
             ])
           : await db.batch([insertApplication])
 
@@ -346,9 +292,9 @@ export async function saveAdmissionApplicationAction(
       }
     }
   } catch (error) {
-    if (photo) {
+    if (uploadedPhotoKeyToAttach) {
       try {
-        await deleteAdmissionPhoto(photoKey)
+        await deleteAdmissionPhoto(uploadedPhotoKeyToAttach)
       } catch (cleanupError) {
         throw new AggregateError(
           [error, cleanupError],
@@ -367,7 +313,7 @@ export async function saveAdmissionApplicationAction(
     throw error
   }
 
-  if (photo && previousPhotoKey) {
+  if (uploadedPhotoKeyToAttach && previousPhotoKey) {
     try {
       await deleteAdmissionPhoto(previousPhotoKey)
     } catch (error) {
@@ -574,7 +520,8 @@ export async function placeApprovedApplicantAction(
 
     const insertEnrollment = db
       .insert(enrollments)
-      .select(sql`
+      .select(
+        sql`
         select a.id, a.user_id, a.academic_year_class_id, s.id, a.stream_id,
           printf('%03d', coalesce((
             select max(cast(e.roll_number as integer))
@@ -589,12 +536,11 @@ export async function placeApprovedApplicantAction(
           and a.status = 'approved'
           and (select count(*) from enrollments e where e.section_id = s.id) < s.seat_limit
           and not exists (select 1 from enrollments e where e.application_id = a.id)
-      `)
+      `
+      )
       .returning({ rollNumber: enrollments.rollNumber })
 
-    const insertEnrollmentSubjects = db
-      .insert(enrollmentSubjects)
-      .select(sql`
+    const insertEnrollmentSubjects = db.insert(enrollmentSubjects).select(sql`
         select a.id, a.academic_year_class_id, app_subjects.subject_id
         from admission_applications a
         join admission_application_subjects app_subjects
@@ -613,9 +559,7 @@ export async function placeApprovedApplicantAction(
 
     const placed = insertedEnrollments[0]
     if (!placed) {
-      const current = await getAdminAdmissionReview(
-        parsed.data.applicationId
-      )
+      const current = await getAdminAdmissionReview(parsed.data.applicationId)
       if (current?.rollNumber) {
         return errorState("This applicant has already been placed.")
       }
@@ -628,9 +572,7 @@ export async function placeApprovedApplicantAction(
         (candidate) => candidate.id === parsed.data.sectionId
       )
       if (!currentSection) {
-        return errorState(
-          "Choose a section in the applicant's class and year."
-        )
+        return errorState("Choose a section in the applicant's class and year.")
       }
       if (currentSection.occupiedSeats >= currentSection.seatLimit) {
         return errorState(

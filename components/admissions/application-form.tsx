@@ -5,6 +5,7 @@ import { useActionState } from "react"
 
 import { saveAdmissionApplicationAction } from "@/app/actions/admission"
 import { ActionFeedback } from "@/components/admin/academic-setup/action-feedback"
+import { ApplicationPhotoUploader } from "@/components/admissions/application-photo-uploader"
 import { Button } from "@/components/ui/button"
 import type { AdmissionOption } from "@/lib/services/admission"
 import { emptyAdmissionActionState } from "@/lib/validations/admission"
@@ -46,6 +47,10 @@ export function ApplicationForm({
   const [subjectIds, setSubjectIds] = useState(
     application?.subjectIds.map(String) ?? []
   )
+  const [photoState, setPhotoState] = useState({
+    uploading: false,
+    hasPhoto: Boolean(application?.photoKey),
+  })
 
   const offering = offerings.find((item) => item.id === Number(offeringId))
   const availableSubjects =
@@ -322,22 +327,21 @@ export function ApplicationForm({
             name="previousSchool"
           />
         </label>
-        <label className="block space-y-1.5 text-sm font-medium">
-          Student photo
-          <input
-            accept="image/jpeg,image/png,image/webp"
-            className="block w-full text-sm font-normal file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-2"
-            name="photo"
-            required={!application}
-            type="file"
-          />
-          <span className="block font-normal text-muted-foreground">
-            JPEG, PNG or WebP; maximum 2 MB. Only you and school administrators
-            can view it.
-          </span>
-        </label>
+        <ApplicationPhotoUploader
+          applicationId={application?.id}
+          hasExistingPhoto={Boolean(application?.photoKey)}
+          onPhotoStateChange={setPhotoState}
+        />
         <ActionFeedback state={state} />
-        <Button disabled={pending || offerings.length === 0} type="submit">
+        <Button
+          disabled={
+            pending ||
+            photoState.uploading ||
+            !photoState.hasPhoto ||
+            offerings.length === 0
+          }
+          type="submit"
+        >
           {pending
             ? "Submitting..."
             : application

@@ -1,2 +1,8 @@
 BETTER_AUTH_SECRET=replace-with-a-long-random-string
 BETTER_AUTH_URL=http://localhost:3000
+
+# UploadThing token from https://uploadthing.com/dashboard
+UPLOADTHING_TOKEN=replace-with-your-uploadthing-token
+
+# Optional: defaults to ${BETTER_AUTH_URL}/api/uploadthing
+# UPLOADTHING_CALLBACK_URL=https://your-domain.example/api/uploadthing

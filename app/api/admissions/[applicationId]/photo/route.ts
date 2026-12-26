@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { getCurrentSession } from "@/lib/auth/session"
 import { getDb } from "@/lib/db"
 import { admissionApplications } from "@/lib/db/schema"
-import { readAdmissionPhoto } from "@/lib/services/admission-photos"
+import { findAdmissionPhotoUpload } from "@/lib/services/admission-photos"
 
 export async function GET(
   _request: Request,
@@ -44,15 +44,26 @@ export async function GET(
     return new Response("Not found", { status: 404 })
   }
 
-  const photo = await readAdmissionPhoto(application.photoKey)
+  const photo = await findAdmissionPhotoUpload(application.photoKey)
   if (!photo) {
     return new Response("Not found", { status: 404 })
   }
 
-  return new Response(new Uint8Array(photo.data), {
+  let location: URL
+  try {
+    location = new URL(photo.url)
+  } catch {
+    return new Response("Not found", { status: 404 })
+  }
+  if (location.protocol !== "https:") {
+    return new Response("Not found", { status: 404 })
+  }
+
+  return new Response(null, {
+    status: 302,
     headers: {
       "Cache-Control": "private, no-store",
-      "Content-Type": photo.contentType,
+      Location: location.toString(),
       "X-Content-Type-Options": "nosniff",
     },
   })

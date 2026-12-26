@@ -55,7 +55,7 @@ export default async function ApplyPage({ searchParams }: ApplyPageProps) {
     validApplicationId &&
     (!application || application.status !== "changes_needed")
   ) {
-    redirect("/admissions")
+    redirect("/student/admissions")
   }
 
   return (

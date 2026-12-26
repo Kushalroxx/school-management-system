@@ -127,7 +127,7 @@ export async function registerApplicantAction(
     throw error
   }
 
-  redirect("/admissions/apply")
+  redirect("/student/admissions/apply")
 }
 
 export async function saveAdmissionApplicationAction(
@@ -353,7 +353,7 @@ export async function saveAdmissionApplicationAction(
     }
   }
 
-  revalidatePath("/admissions")
+  revalidatePath("/student/admissions")
   revalidatePath("/admin/admissions")
   return {
     message:
@@ -403,7 +403,7 @@ export async function requestAdmissionChangesAction(
 
   revalidatePath("/admin/admissions")
   revalidatePath(`/admin/admissions/${parsed.data.applicationId}`)
-  revalidatePath("/admissions")
+  revalidatePath("/student/admissions")
   return { message: "Changes requested from the applicant.", success: true }
 }
 
@@ -446,7 +446,7 @@ export async function rejectAdmissionAction(
 
   revalidatePath("/admin/admissions")
   revalidatePath(`/admin/admissions/${parsed.data.applicationId}`)
-  revalidatePath("/admissions")
+  revalidatePath("/student/admissions")
   return { message: "Application rejected.", success: true }
 }
 
@@ -494,7 +494,7 @@ export async function approveAdmissionAction(
 
   revalidatePath("/admin/admissions")
   revalidatePath(`/admin/admissions/${parsed.data.applicationId}`)
-  revalidatePath("/admissions")
+  revalidatePath("/student/admissions")
   return {
     message:
       "Application approved. Assign a section now, or leave it approved until a seat is available.",
@@ -676,7 +676,7 @@ export async function placeApprovedApplicantAction(
 
   revalidatePath("/admin/admissions")
   revalidatePath(`/admin/admissions/${parsed.data.applicationId}`)
-  revalidatePath("/admissions")
+  revalidatePath("/student/admissions")
   return {
     message: `Student placed. Student ID ${placement.studentNumber}; roll number ${placement.rollNumber}.`,
     success: true,

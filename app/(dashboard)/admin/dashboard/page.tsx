@@ -1,31 +1,211 @@
 import Link from "next/link"
-import { ArrowRight, CalendarDays } from "lucide-react"
+import { headers } from "next/headers"
+import { redirect } from "next/navigation"
+import {
+  ArrowRight,
+  CalendarDays,
+  ClipboardList,
+  Megaphone,
+} from "lucide-react"
+import { ClassCapacityCard } from "@/components/admin/dashboard/classCapacityCard"
+import { DashboardStats } from "@/components/admin/dashboard/dashboardStats"
+import { getAuth } from "@/lib/auth/config"
+import { getAdminDashboardData } from "@/lib/admin/dashboard/queries"
 
-export default function AdminDashboardPage() {
+const STATUS_BADGE: Record<string, string> = {
+  submitted: "bg-primary/10 text-primary",
+  changes_needed: "bg-muted text-foreground",
+  approved: "bg-primary/15 text-primary",
+  rejected: "bg-destructive/10 text-destructive",
+}
+
+export default async function AdminDashboardPage() {
+  const session = await getAuth().api.getSession({ headers: await headers() })
+  if (!session) redirect("/login")
+  if (session.user.role !== "admin") redirect("/")
+
+  const { activeYear, stats, classBreakdown, recentApplications, recentNotices } =
+    await getAdminDashboardData()
+
   return (
     <section className="space-y-6">
-      <div>
-        <p className="text-sm font-medium text-primary">Administration</p>
-        <h1 className="mt-1 text-3xl font-semibold">Dashboard</h1>
-        <p className="mt-2 text-muted-foreground">
-          Start by setting up the academic year and its offerings.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-primary">Administration</p>
+          <h1 className="mt-1 text-3xl font-semibold">Dashboard</h1>
+          <p className="mt-2 text-muted-foreground">
+            {activeYear
+              ? `Live overview for Academic Year ${activeYear.label}.`
+              : "Start by setting up the academic year and its offerings."}
+          </p>
+        </div>
+
+        {activeYear && (
+          <span className="inline-flex w-fit items-center rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs font-semibold text-foreground">
+            AY {activeYear.label} ({activeYear.startDate} – {activeYear.endDate})
+          </span>
+        )}
       </div>
-      <Link
-        className="flex max-w-xl items-center justify-between gap-4 rounded-xl border bg-card p-5 transition-colors hover:bg-muted/40"
-        href="/admin/academic-setup"
-      >
-        <span className="flex items-center gap-3">
-          <CalendarDays aria-hidden="true" className="size-5 text-primary" />
-          <span>
-            <span className="block font-medium">Academic year setup</span>
-            <span className="mt-1 block text-sm text-muted-foreground">
-              Configure years, classes, subjects, fees and teachers.
+
+      {/* Quick Actions — preserves your existing Academic year setup card */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Link
+          className="flex items-center justify-between gap-4 rounded-xl border bg-card p-5 transition-colors hover:bg-muted/40"
+          href="/admin/academic-setup"
+        >
+          <span className="flex items-center gap-3">
+            <CalendarDays
+              aria-hidden="true"
+              className="size-5 shrink-0 text-primary"
+            />
+            <span>
+              <span className="block font-medium">Academic year setup</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Configure years, classes, subjects, fees and teachers.
+              </span>
             </span>
           </span>
-        </span>
-        <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+
+        <Link
+          className="flex items-center justify-between gap-4 rounded-xl border bg-card p-5 transition-colors hover:bg-muted/40"
+          href="/admin/admissions"
+        >
+          <span className="flex items-center gap-3">
+            <ClipboardList
+              aria-hidden="true"
+              className="size-5 shrink-0 text-primary"
+            />
+            <span>
+              <span className="block font-medium">Admissions</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {stats.pendingApplications} pending review
+              </span>
+            </span>
+          </span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+
+        <Link
+          className="flex items-center justify-between gap-4 rounded-xl border bg-card p-5 transition-colors hover:bg-muted/40"
+          href="/notices"
+        >
+          <span className="flex items-center gap-3">
+            <Megaphone
+              aria-hidden="true"
+              className="size-5 shrink-0 text-primary"
+            />
+            <span>
+              <span className="block font-medium">Notices &amp; Broadcasts</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {stats.publishedNotices} published this year
+              </span>
+            </span>
+          </span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+      </div>
+
+      {/* KPI Strip */}
+      <DashboardStats stats={stats} />
+
+      {/* Class Capacity & Setup Readiness */}
+      {activeYear && <ClassCapacityCard rows={classBreakdown} />}
+
+      {/* Recent Activity */}
+      {activeYear && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">Recent Applications</h2>
+              <Link
+                href="/admin/admissions"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+
+            {recentApplications.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                No applications submitted yet.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-border">
+                {recentApplications.map((app) => (
+                  <li
+                    key={app.id}
+                    className="flex items-center justify-between gap-3 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {app.applicantName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Class {app.className} •{" "}
+                        {new Date(app.createdAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                        STATUS_BADGE[app.status] ?? "bg-muted text-foreground"
+                      }`}
+                    >
+                      {app.status.replace("_", " ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">Recent Notices</h2>
+              <Link
+                href="/notices"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Manage
+              </Link>
+            </div>
+
+            {recentNotices.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                No notices published yet.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-border">
+                {recentNotices.map((notice) => (
+                  <li
+                    key={notice.id}
+                    className="flex items-center justify-between gap-3 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {notice.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(notice.createdAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium capitalize text-foreground">
+                      {notice.targetType}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   )
 }

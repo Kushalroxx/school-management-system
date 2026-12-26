@@ -558,3 +558,61 @@ export const enrollmentSubjects = sqliteTable(
     index("enrollment_subjects_subject_index").on(table.subjectId),
   ]
 )
+
+export const notices = sqliteTable(
+  "notices",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    academicYearId: integer("academic_year_id")
+      .notNull()
+      .references(() => academicYears.id, { onDelete: "restrict" }),
+    targetType: text("target_type", {
+      enum: ["school", "class", "section", "stream", "subject"],
+    }).notNull(),
+    academicYearClassId: integer("academic_year_class_id").references(
+      () => academicYearClasses.id,
+      { onDelete: "restrict" }
+    ),
+    sectionId: integer("section_id"),
+    streamId: integer("stream_id"),
+    subjectId: integer("subject_id"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "notices_section_offering_fk",
+      columns: [table.sectionId, table.academicYearClassId],
+      foreignColumns: [sections.id, sections.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "notices_stream_offering_fk",
+      columns: [table.streamId, table.academicYearClassId],
+      foreignColumns: [streams.id, streams.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "notices_subject_offering_fk",
+      columns: [table.subjectId, table.academicYearClassId],
+      foreignColumns: [subjects.id, subjects.academicYearClassId],
+    }).onDelete("restrict"),
+    index("notices_year_created_index").on(
+      table.academicYearId,
+      table.createdAt
+    ),
+    index("notices_offering_index").on(table.academicYearClassId),
+    check(
+      "notices_target_scope_valid",
+      sql`
+        (${table.targetType} = 'school'  AND ${table.academicYearClassId} IS NULL     AND ${table.sectionId} IS NULL     AND ${table.streamId} IS NULL     AND ${table.subjectId} IS NULL) OR
+        (${table.targetType} = 'class'   AND ${table.academicYearClassId} IS NOT NULL AND ${table.sectionId} IS NULL     AND ${table.streamId} IS NULL     AND ${table.subjectId} IS NULL) OR
+        (${table.targetType} = 'section' AND ${table.academicYearClassId} IS NOT NULL AND ${table.sectionId} IS NOT NULL AND ${table.streamId} IS NULL     AND ${table.subjectId} IS NULL) OR
+        (${table.targetType} = 'stream'  AND ${table.academicYearClassId} IS NOT NULL AND ${table.sectionId} IS NULL     AND ${table.streamId} IS NOT NULL AND ${table.subjectId} IS NULL) OR
+        (${table.targetType} = 'subject' AND ${table.academicYearClassId} IS NOT NULL AND ${table.sectionId} IS NULL     AND ${table.streamId} IS NULL     AND ${table.subjectId} IS NOT NULL)
+      `
+    ),
+  ]
+)

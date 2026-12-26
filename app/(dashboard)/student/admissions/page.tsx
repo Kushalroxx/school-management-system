@@ -33,7 +33,7 @@ export default async function ApplicantAdmissionsPage() {
           </p>
           <Link
             className="mt-4 inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground"
-            href="/admissions/apply"
+            href="/student/admissions/apply"
           >
             Start an application
           </Link>
@@ -105,7 +105,7 @@ export default async function ApplicantAdmissionsPage() {
               {application.status === "changes_needed" ? (
                 <Link
                   className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted"
-                  href={`/admissions/apply?applicationId=${application.id}`}
+                  href={`/student/admissions/apply?applicationId=${application.id}`}
                 >
                   Update application
                 </Link>
@@ -114,14 +114,7 @@ export default async function ApplicantAdmissionsPage() {
           ))}
         </div>
       )}
-      <p className="text-sm">
-        <Link
-          className="text-primary underline-offset-4 hover:underline"
-          href="/dashboard"
-        >
-          Return to dashboard
-        </Link>
-      </p>
+     
     </main>
   )
 }

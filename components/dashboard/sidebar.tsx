@@ -1,9 +1,13 @@
+"use client"
+
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
   BookOpenCheck,
   CalendarDays,
   FileCheck2,
   LayoutDashboard,
+  Megaphone,
   Users,
 } from "lucide-react"
 
@@ -23,30 +27,53 @@ const adminLinks = [
     label: "Assignments",
     icon: BookOpenCheck,
   },
+  { href: "/admin/notices", label: "Notices", icon: Megaphone },
+]
+
+const studentLinks = [
+  { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/student/admissions", label: "Admissions", icon: FileCheck2 },
+  { href: "/student/notices", label: "Notices", icon: Megaphone },
 ]
 
 export function Sidebar({ role }: { role: UserRole }) {
-  const links = role === "admin" ? adminLinks : []
+  const pathname = usePathname()
+  const links =
+    role === "admin"
+      ? adminLinks
+      : role === "student"
+        ? studentLinks
+        : []
 
   return (
-    <aside className="border-b bg-card p-4 lg:min-h-svh lg:w-64 lg:border-r lg:border-b-0">
-      <Link className="text-lg font-semibold" href="/dashboard">
+    <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
+      <Link className="text-lg font-semibold text-foreground" href="/dashboard">
         School Manager
       </Link>
       <nav
         aria-label="Main navigation"
-        className="mt-5 flex gap-2 overflow-x-auto lg:flex-col"
+        className="mt-4 flex gap-1.5 overflow-x-auto pb-1 lg:mt-6 lg:flex-col lg:pb-0"
       >
-        {links.map(({ href, label, icon: Icon }) => (
-          <Link
-            className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-            href={href}
-            key={href}
-          >
-            <Icon aria-hidden="true" className="size-4" />
-            {label}
-          </Link>
-        ))}
+        {links.map(({ href, label, icon: Icon }) => {
+          const activeHref = links
+            .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+            .sort((a, b) => b.href.length - a.href.length)[0]?.href
+          const isActive = href === activeHref
+
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+            >
+              <Icon aria-hidden="true" className="size-4" />
+              {label}
+            </Link>
+          )
+        })}
       </nav>
     </aside>
   )

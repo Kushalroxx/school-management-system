@@ -1,3 +1,4 @@
+import { hashPassword } from "better-auth/crypto"
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
@@ -9,6 +10,7 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const now = new Date().toISOString()
+const nowSeconds = Math.floor(Date.now() / 1000)
 const listSeparator = ", "
 
 function sqlString(value) {
@@ -31,6 +33,10 @@ const demoOfferings = [
     className: "Class 11",
     streamsEnabled: true,
     streams: ["Science", "Commerce"],
+    sections: [
+      { name: "A", seatLimit: 40 },
+      { name: "B", seatLimit: 40 },
+    ],
     rule: {
       boardName: "CBSE",
       semesterCount: 2,
@@ -152,6 +158,7 @@ const demoOfferings = [
     className: "Class 12",
     streamsEnabled: false,
     streams: [],
+    sections: [{ name: "A", seatLimit: 40 }],
     rule: {
       boardName: "CBSE",
       semesterCount: 2,
@@ -191,6 +198,97 @@ const demoOfferings = [
     exams: [],
   },
 ]
+
+const demoTeacher = {
+  id: "demo-user-teacher",
+  name: "Priya Sharma",
+  email: "teacher@example.com",
+  username: "teacher",
+  password: "Teacher@123456",
+  employeeCode: "T-DEMO-01",
+  assignment: {
+    className: "Class 11",
+    sectionName: "A",
+    subjectCode: "PHY",
+    streamName: "Science",
+  },
+}
+
+const demoStudentPassword = "Student@123456"
+
+const demoStudents = [
+  {
+    id: "demo-user-student-1",
+    name: "Aarav Mehta",
+    email: "student1@example.com",
+    username: "student1",
+    studentNumber: "STU-2026-9001",
+    className: "Class 11",
+    sectionName: "A",
+    streamName: "Science",
+    subjects: ["ENG", "PHY", "CHEM", "MATH"],
+    dateOfBirth: "2009-05-14",
+    gender: "male",
+    guardianName: "Rohan Mehta",
+    guardianPhone: "+91 9876543210",
+    address: "12 Lake View Road, Bengaluru",
+    previousSchool: "Green Valley School",
+  },
+  {
+    id: "demo-user-student-2",
+    name: "Diya Rao",
+    email: "student2@example.com",
+    username: "student2",
+    studentNumber: "STU-2026-9002",
+    className: "Class 11",
+    sectionName: "A",
+    streamName: "Science",
+    subjects: ["ENG", "PHY", "CHEM", "CS"],
+    dateOfBirth: "2009-08-22",
+    gender: "female",
+    guardianName: "Meera Rao",
+    guardianPhone: "+91 9876543211",
+    address: "44 Park Street, Bengaluru",
+    previousSchool: "Sunrise Public School",
+  },
+  {
+    id: "demo-user-student-3",
+    name: "Kabir Singh",
+    email: "student3@example.com",
+    username: "student3",
+    studentNumber: "STU-2026-9003",
+    className: "Class 11",
+    sectionName: "A",
+    streamName: "Commerce",
+    subjects: ["ENG", "ACC", "BST", "ECO"],
+    dateOfBirth: "2009-02-09",
+    gender: "male",
+    guardianName: "Harpreet Singh",
+    guardianPhone: "+91 9876543212",
+    address: "8 Market Road, Bengaluru",
+    previousSchool: "City Model School",
+  },
+  {
+    id: "demo-user-student-4",
+    name: "Isha Verma",
+    email: "student4@example.com",
+    username: "student4",
+    studentNumber: "STU-2026-9004",
+    className: "Class 11",
+    sectionName: "B",
+    streamName: "Science",
+    subjects: ["ENG", "PHY", "CHEM", "MATH"],
+    dateOfBirth: "2009-11-30",
+    gender: "female",
+    guardianName: "Anil Verma",
+    guardianPhone: "+91 9876543213",
+    address: "27 Hill Avenue, Bengaluru",
+    previousSchool: "Green Valley School",
+  },
+]
+
+const demoTeacherPasswordHash = await hashPassword(demoTeacher.password)
+const demoStudentPasswordHash = await hashPassword(demoStudentPassword)
 
 const statements = [
   `INSERT OR IGNORE INTO academic_years (
@@ -252,6 +350,25 @@ WHERE ay.label = ${sqlString(demoYear.label)};`)
 SELECT
   ayc.id,
   ${sqlString(streamName)},
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(offering.className)});`)
+  }
+
+  for (const section of offering.sections) {
+    statements.push(`INSERT OR IGNORE INTO sections (
+  academic_year_class_id,
+  name,
+  seat_limit,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${sqlString(section.name)},
+  ${section.seatLimit},
   ${sqlString(now)}
 FROM academic_year_classes ayc
 JOIN academic_years ay ON ay.id = ayc.academic_year_id
@@ -392,6 +509,240 @@ LIMIT 1;`)
   }
 }
 
+const demoUsers = [
+  { ...demoTeacher, role: "teacher" },
+  ...demoStudents.map((student) => ({ ...student, role: "student" })),
+]
+
+for (const user of demoUsers) {
+  statements.push(`INSERT INTO users (
+  id,
+  name,
+  email,
+  email_verified,
+  image,
+  username,
+  display_username,
+  role,
+  banned,
+  ban_reason,
+  ban_expires,
+  created_at,
+  updated_at
+) VALUES (
+  ${sqlString(user.id)},
+  ${sqlString(user.name)},
+  ${sqlString(user.email)},
+  1,
+  NULL,
+  ${sqlString(user.username)},
+  ${sqlString(user.username)},
+  ${sqlString(user.role)},
+  0,
+  NULL,
+  NULL,
+  ${nowSeconds},
+  ${nowSeconds}
+)
+ON CONFLICT(email) DO UPDATE SET
+  name = excluded.name,
+  username = excluded.username,
+  display_username = excluded.display_username,
+  role = excluded.role,
+  email_verified = 1,
+  banned = 0,
+  ban_reason = NULL,
+  ban_expires = NULL,
+  updated_at = excluded.updated_at;`)
+
+  const passwordHash =
+    user.role === "teacher" ? demoTeacherPasswordHash : demoStudentPasswordHash
+  statements.push(`INSERT INTO auth_accounts (
+  id,
+  account_id,
+  provider_id,
+  user_id,
+  password,
+  created_at,
+  updated_at
+)
+SELECT
+  ${sqlString(`demo-account-${user.username}`)},
+  u.id,
+  'credential',
+  u.id,
+  ${sqlString(passwordHash)},
+  ${nowSeconds},
+  ${nowSeconds}
+FROM users u
+WHERE lower(u.email) = lower(${sqlString(user.email)})
+ON CONFLICT(provider_id, account_id) DO UPDATE SET
+  password = excluded.password,
+  updated_at = excluded.updated_at;`)
+}
+
+statements.push(`INSERT INTO teachers (user_id, employee_code, created_at)
+SELECT u.id, ${sqlString(demoTeacher.employeeCode)}, ${sqlString(now)}
+FROM users u
+WHERE lower(u.email) = lower(${sqlString(demoTeacher.email)})
+ON CONFLICT(user_id) DO UPDATE SET
+  employee_code = excluded.employee_code;`)
+
+for (const student of demoStudents) {
+  statements.push(`INSERT INTO students (user_id, student_number, created_at)
+SELECT u.id, ${sqlString(student.studentNumber)}, ${sqlString(now)}
+FROM users u
+WHERE lower(u.email) = lower(${sqlString(student.email)})
+ON CONFLICT(user_id) DO UPDATE SET
+  student_number = excluded.student_number;`)
+
+  statements.push(`INSERT INTO admission_applications (
+  user_id,
+  academic_year_class_id,
+  stream_id,
+  date_of_birth,
+  gender,
+  guardian_name,
+  guardian_phone,
+  address,
+  previous_school,
+  photo_key,
+  status,
+  admin_message,
+  reviewed_by,
+  created_at,
+  updated_at,
+  revision
+)
+SELECT
+  u.id,
+  ayc.id,
+  (
+    SELECT st.id
+    FROM streams st
+    WHERE st.academic_year_class_id = ayc.id
+      AND lower(st.name) = lower(${sqlString(student.streamName)})
+    LIMIT 1
+  ),
+  ${sqlString(student.dateOfBirth)},
+  ${sqlString(student.gender)},
+  ${sqlString(student.guardianName)},
+  ${sqlString(student.guardianPhone)},
+  ${sqlString(student.address)},
+  ${sqlString(student.previousSchool)},
+  ${sqlString(`demo/${student.username}.svg`)},
+  'approved',
+  '',
+  NULL,
+  ${sqlString(now)},
+  ${sqlString(now)},
+  0
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN users u ON lower(u.email) = lower(${sqlString(student.email)})
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(student.className)})
+ON CONFLICT(user_id, academic_year_class_id) DO UPDATE SET
+  stream_id = excluded.stream_id,
+  date_of_birth = excluded.date_of_birth,
+  gender = excluded.gender,
+  guardian_name = excluded.guardian_name,
+  guardian_phone = excluded.guardian_phone,
+  address = excluded.address,
+  previous_school = excluded.previous_school,
+  status = 'approved',
+  admin_message = '',
+  updated_at = excluded.updated_at;`)
+
+  statements.push(`INSERT INTO enrollments (
+  application_id,
+  user_id,
+  academic_year_class_id,
+  section_id,
+  stream_id,
+  roll_number,
+  created_at
+)
+SELECT
+  a.id,
+  a.user_id,
+  a.academic_year_class_id,
+  s.id,
+  a.stream_id,
+  printf('%03d', coalesce((
+    SELECT max(cast(e.roll_number as integer))
+    FROM enrollments e
+    WHERE e.section_id = s.id
+  ), 0) + 1),
+  ${sqlString(now)}
+FROM admission_applications a
+JOIN users u ON u.id = a.user_id
+JOIN academic_year_classes ayc ON ayc.id = a.academic_year_class_id
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN sections s ON s.academic_year_class_id = a.academic_year_class_id
+WHERE lower(u.email) = lower(${sqlString(student.email)})
+  AND ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(student.className)})
+  AND lower(s.name) = lower(${sqlString(student.sectionName)})
+ON CONFLICT(application_id) DO UPDATE SET
+  section_id = excluded.section_id,
+  stream_id = excluded.stream_id;`)
+
+  for (const subjectCode of student.subjects) {
+    statements.push(`INSERT OR IGNORE INTO enrollment_subjects (
+  application_id,
+  academic_year_class_id,
+  subject_id
+)
+SELECT
+  a.id,
+  a.academic_year_class_id,
+  subj.id
+FROM admission_applications a
+JOIN users u ON u.id = a.user_id
+JOIN academic_year_classes ayc ON ayc.id = a.academic_year_class_id
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN subjects subj
+  ON subj.academic_year_class_id = a.academic_year_class_id
+ AND subj.code = ${sqlString(subjectCode)}
+ AND (subj.stream_id IS NULL OR subj.stream_id = a.stream_id)
+WHERE lower(u.email) = lower(${sqlString(student.email)})
+  AND ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(student.className)});`)
+  }
+}
+
+const teacherAssignment = demoTeacher.assignment
+statements.push(`INSERT OR IGNORE INTO teacher_assignments (
+  teacher_id,
+  section_id,
+  subject_id,
+  academic_year_class_id,
+  created_at
+)
+SELECT
+  t.id,
+  s.id,
+  subj.id,
+  ayc.id,
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN sections s ON s.academic_year_class_id = ayc.id
+JOIN subjects subj ON subj.academic_year_class_id = ayc.id
+JOIN streams st ON st.id = subj.stream_id
+JOIN users u ON lower(u.email) = lower(${sqlString(demoTeacher.email)})
+JOIN teachers t ON t.user_id = u.id
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(teacherAssignment.className)})
+  AND lower(s.name) = lower(${sqlString(teacherAssignment.sectionName)})
+  AND subj.code = ${sqlString(teacherAssignment.subjectCode)}
+  AND lower(st.name) = lower(${sqlString(teacherAssignment.streamName)});`)
+
 const sql = statements.join("\n\n") + "\n"
 const tempFile = path.join(
   os.tmpdir(),
@@ -410,7 +761,16 @@ fs.writeFileSync(tempFile, sql, "utf8")
 try {
   execFileSync(
     process.execPath,
-    [wranglerBin, "d1", "execute", "DB", "--local", "--file", tempFile],
+    [
+      wranglerBin,
+      "d1",
+      "execute",
+      "DB",
+      "--local",
+      ...process.argv.slice(2),
+      "--file",
+      tempFile,
+    ],
     { stdio: "inherit" }
   )
 } finally {
@@ -433,4 +793,12 @@ console.log(
   `  Classes:       ${demoClasses.map((item) => item.name).join(listSeparator)}`
 )
 console.log(`  Exams:         ${examSummary.join("; ")}`)
-console.log("  Open:          /admin/academic-setup/exams")
+console.log("  Sections:      Class 11 A/B, Class 12 A")
+console.log(
+  `  Teacher login: ${demoTeacher.email} / ${demoTeacher.password} (Physics, Class 11 Section A)`
+)
+console.log(
+  `  Student login: ${demoStudents.map((student) => student.email).join(", ")} / ${demoStudentPassword}`
+)
+console.log("  Open:          /admin/academic-setup/exams, /admin/marks")
+console.log("                 /teacher/marks, /student/exams")

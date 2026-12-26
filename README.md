@@ -56,11 +56,20 @@ or an administrator.
 
    > **Warning:** This script is strictly for local development (`--local` only) and refuses to run when `NODE_ENV=production`. Re-running it updates/resets the existing dev admin account.
 
-5. Optionally seed demo academic setup and exam schedules (local D1 only):
+5. Optionally seed demo academic setup, exam schedules, sections, and demo staff/student logins (local D1 only):
+
    ```bash
    npm run db:seed:demo
    ```
-   This adds classes 11 and 12, streams, subjects, board rules and exam papers to the local database. It is safe to re-run and does not delete existing data.
+
+   This adds classes 11 and 12, streams, subjects, board rules, exam papers, sections, a teacher assigned to Class 11 Section A Physics, and four enrolled students. It is safe to re-run and does not delete existing data.
+
+   Demo logins:
+   - **Teacher:** `teacher@example.com` / `Teacher@123456`
+   - **Students:** `student1@example.com` through `student4@example.com` / `Student@123456`
+
+   Use `/admin/marks`, `/teacher/marks`, and `/student/exams` to test marks entry and exam schedules. Student schedules only show papers for the student's approved subjects.
+
 6. Run the Next.js dev server (uses local D1 via `initOpenNextCloudflareForDev()`):
    ```bash
    npm run dev

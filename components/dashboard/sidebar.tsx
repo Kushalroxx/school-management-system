@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import {
   BookOpenCheck,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   FileCheck2,
   LayoutDashboard,
@@ -33,19 +34,30 @@ const adminLinks = [
     label: "Exams",
     icon: ClipboardList,
   },
+  { href: "/admin/marks", label: "Marks", icon: ClipboardCheck },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
 ]
 
 const studentLinks = [
   { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/student/admissions", label: "Admissions", icon: FileCheck2 },
+  { href: "/student/exams", label: "Exams", icon: ClipboardList },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
+]
+
+const teacherLinks = [
+  { href: "/teacher/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/teacher/marks", label: "Marks", icon: ClipboardCheck },
 ]
 
 export function Sidebar({ role }: { role: UserRole }) {
   const pathname = usePathname()
   const links =
-    role === "admin" ? adminLinks : role === "student" ? studentLinks : []
+    role === "admin"
+      ? adminLinks
+      : role === "student"
+        ? studentLinks
+        : teacherLinks
 
   return (
     <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">

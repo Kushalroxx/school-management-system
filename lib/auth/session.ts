@@ -46,3 +46,20 @@ export async function assertAdmin() {
 
   return { ...session.user, role: "admin" }
 }
+
+export async function assertStaff() {
+  const session = await getCurrentSession()
+  const role = session?.user?.role
+
+  if (
+    !session?.user?.id ||
+    session.user.banned ||
+    (role !== "admin" && role !== "teacher")
+  ) {
+    throw new Error(
+      "Unauthorized: an active teacher or administrator session is required."
+    )
+  }
+
+  return { ...session.user, role: role as "admin" | "teacher" }
+}

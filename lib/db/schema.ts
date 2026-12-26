@@ -4,6 +4,7 @@ import {
   foreignKey,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -669,8 +670,70 @@ export const papers = sqliteTable(
       foreignColumns: [subjects.id, subjects.academicYearClassId],
     }).onDelete("restrict"),
     uniqueIndex("papers_exam_subject_unique").on(table.examId, table.subjectId),
+    uniqueIndex("papers_id_offering_subject_unique").on(
+      table.id,
+      table.academicYearClassId,
+      table.subjectId
+    ),
     index("papers_subject_index").on(table.subjectId),
     check("papers_max_marks_positive", sql`${table.maxMarks} > 0`),
     check("papers_time_range", sql`${table.endTime} > ${table.startTime}`),
+  ]
+)
+
+export const marks = sqliteTable(
+  "marks",
+  {
+    paperId: integer("paper_id").notNull(),
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id").notNull(),
+    subjectId: integer("subject_id").notNull(),
+    score: integer("score"),
+    isAbsent: integer("is_absent", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    enteredBy: text("entered_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: text("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "marks_paper_enrollment_pk",
+      columns: [table.paperId, table.applicationId],
+    }),
+    foreignKey({
+      name: "marks_paper_offering_subject_fk",
+      columns: [table.paperId, table.academicYearClassId, table.subjectId],
+      foreignColumns: [papers.id, papers.academicYearClassId, papers.subjectId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "marks_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "marks_enrollment_subject_fk",
+      columns: [table.applicationId, table.subjectId],
+      foreignColumns: [
+        enrollmentSubjects.applicationId,
+        enrollmentSubjects.subjectId,
+      ],
+    }).onDelete("restrict"),
+    index("marks_application_index").on(table.applicationId),
+    check(
+      "marks_value_valid",
+      sql`
+        (${table.isAbsent} = 1 AND ${table.score} IS NULL) OR
+        (${table.isAbsent} = 0 AND ${table.score} IS NOT NULL AND ${table.score} >= 0)
+      `
+    ),
   ]
 )

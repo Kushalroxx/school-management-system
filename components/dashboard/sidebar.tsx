@@ -2,6 +2,7 @@ import Link from "next/link"
 import {
   BookOpenCheck,
   CalendarDays,
+  FileCheck2,
   LayoutDashboard,
   Users,
 } from "lucide-react"
@@ -10,6 +11,7 @@ import type { UserRole } from "@/lib/auth/permissions"
 
 const adminLinks = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/admissions", label: "Admissions", icon: FileCheck2 },
   {
     href: "/admin/academic-setup",
     label: "Academic setup",

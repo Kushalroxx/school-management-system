@@ -51,7 +51,7 @@ export function createAuth(db: Database, env?: AuthRuntimeEnv) {
     },
     emailAndPassword: {
       enabled: true,
-      disableSignUp: true,
+      disableSignUp: false,
       minPasswordLength: 12,
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,

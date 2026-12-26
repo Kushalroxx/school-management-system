@@ -36,6 +36,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           Forgot your password?
         </Link>
       </p>
+      <p className="mt-3 text-sm text-muted-foreground">
+        New applicant?{" "}
+        <Link
+          className="text-primary underline-offset-4 hover:underline"
+          href="/register"
+        >
+          Create an account
+        </Link>
+      </p>
     </section>
   )
 }

@@ -38,9 +38,12 @@ pnpm-debug.log*
 # vercel
 .vercel
 
+# local admission photo storage and Cloudflare development state
+/.data/
+/.wrangler/
+
 # cloudflare / opennext
 .open-next/
-.wrangler/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example

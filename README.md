@@ -8,6 +8,28 @@ Next.js 16 application with shadcn/ui, Drizzle ORM, Better Auth, and Cloudflare 
 npx shadcn@latest add button
 ```
 
+## Accounts and authentication
+
+Applicants can create student accounts at `/register`; those accounts receive
+the student role and continue to the admission form. Administrators create
+teacher accounts and assign roles in the admin setup. Sign-in accepts a
+username or email with a password; Better Auth manages password hashing,
+sessions and password reset tokens.
+
+## Admission workflow
+
+Students submit one application per class and academic year, including their
+photo and subject selections. The system checks class offerings, streams and
+configured board minimums. Administrators can request changes, approve or
+reject applications, and place approved students into sections with available
+seats. Placement creates the student record, student ID, roll number and
+enrollment subject records atomically.
+
+Applicant photos are stored outside the public web root in `.data/admission-photos`
+by default. Set `ADMISSION_PHOTO_DIR` to use another private local directory.
+The photo endpoint permits access only to the applicant who owns the application
+or an administrator.
+
 ## Cloudflare Workers & D1 setup
 
 ### Local development

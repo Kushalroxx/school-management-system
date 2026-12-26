@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import {
   BookOpenCheck,
   CalendarDays,
+  ClipboardList,
   FileCheck2,
   LayoutDashboard,
   Megaphone,
@@ -27,6 +28,11 @@ const adminLinks = [
     label: "Assignments",
     icon: BookOpenCheck,
   },
+  {
+    href: "/admin/academic-setup/exams",
+    label: "Exams",
+    icon: ClipboardList,
+  },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
 ]
 
@@ -39,11 +45,7 @@ const studentLinks = [
 export function Sidebar({ role }: { role: UserRole }) {
   const pathname = usePathname()
   const links =
-    role === "admin"
-      ? adminLinks
-      : role === "student"
-        ? studentLinks
-        : []
+    role === "admin" ? adminLinks : role === "student" ? studentLinks : []
 
   return (
     <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
@@ -56,7 +58,9 @@ export function Sidebar({ role }: { role: UserRole }) {
       >
         {links.map(({ href, label, icon: Icon }) => {
           const activeHref = links
-            .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+            .filter(
+              ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
+            )
             .sort((a, b) => b.href.length - a.href.length)[0]?.href
           const isActive = href === activeHref
 
@@ -64,10 +68,11 @@ export function Sidebar({ role }: { role: UserRole }) {
             <Link
               key={href}
               href={href}
-              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive
+              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                isActive
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+              }`}
             >
               <Icon aria-hidden="true" className="size-4" />
               {label}

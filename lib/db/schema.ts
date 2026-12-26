@@ -409,6 +409,7 @@ export const admissionApplications = sqliteTable(
     }),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
+    revision: integer("revision").notNull().default(0),
   },
   (table) => [
     foreignKey({

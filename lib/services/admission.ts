@@ -478,6 +478,7 @@ export async function getApplicationForApplicant(
       photoKey: admissionApplications.photoKey,
       status: admissionApplications.status,
       adminMessage: admissionApplications.adminMessage,
+      revision: admissionApplications.revision,
     })
     .from(admissionApplications)
     .where(

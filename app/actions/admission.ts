@@ -14,7 +14,6 @@ import {
   admissionApplicationSubjects,
   enrollmentSubjects,
   enrollments,
-  sections,
   students,
 } from "@/lib/db/schema"
 import {
@@ -235,94 +234,117 @@ export async function saveAdmissionApplicationAction(
   const selectedSubjectIds = [...new Set(parsed.data.subjectIds)]
 
   try {
-    await db.transaction(
-      async (tx) => {
-        if (existing) {
-          const updated = await tx
-            .update(admissionApplications)
-            .set({
-              streamId: parsed.data.streamId ?? null,
-              dateOfBirth: parsed.data.dateOfBirth,
-              gender: parsed.data.gender,
-              guardianName: parsed.data.guardianName,
-              guardianPhone: parsed.data.guardianPhone,
-              address: parsed.data.address,
-              previousSchool: parsed.data.previousSchool,
-              photoKey,
-              status: "submitted",
-              adminMessage: "",
-              reviewedBy: null,
-              updatedAt: now,
-            })
-            .where(
-              and(
-                eq(admissionApplications.id, existing.id),
-                eq(admissionApplications.userId, user.id),
-                eq(admissionApplications.status, "changes_needed")
-              )
-            )
-            .run()
-          if (updated.meta.changes !== 1) {
-            throw new AdmissionStateError(
-              "This application is no longer available for changes."
-            )
-          }
+    if (existing) {
+      const nextRevision = existing.revision + 1
+      const activeApplicationGuard = sql`exists (
+        select 1 from ${admissionApplications}
+        where ${admissionApplications.id} = ${existing.id}
+          and ${admissionApplications.userId} = ${user.id}
+          and ${admissionApplications.status} = 'submitted'
+          and ${admissionApplications.revision} = ${nextRevision}
+      )`
+      const updateApplication = db
+        .update(admissionApplications)
+        .set({
+          streamId: parsed.data.streamId ?? null,
+          dateOfBirth: parsed.data.dateOfBirth,
+          gender: parsed.data.gender,
+          guardianName: parsed.data.guardianName,
+          guardianPhone: parsed.data.guardianPhone,
+          address: parsed.data.address,
+          previousSchool: parsed.data.previousSchool,
+          photoKey,
+          status: "submitted",
+          adminMessage: "",
+          reviewedBy: null,
+          updatedAt: now,
+          revision: nextRevision,
+        })
+        .where(
+          and(
+            eq(admissionApplications.id, existing.id),
+            eq(admissionApplications.userId, user.id),
+            eq(admissionApplications.status, "changes_needed"),
+            eq(admissionApplications.revision, existing.revision)
+          )
+        )
+        .returning({ id: admissionApplications.id })
 
-          await tx.delete(admissionApplicationSubjects)
-            .where(
-              eq(admissionApplicationSubjects.applicationId, existing.id)
-            )
-            .run()
-          if (selectedSubjectIds.length > 0) {
-            await tx.insert(admissionApplicationSubjects)
-              .values(
-                selectedSubjectIds.map((subjectId) => ({
-                  applicationId: existing.id,
-                  academicYearClassId: parsed.data.academicYearClassId,
-                  subjectId,
-                }))
-              )
-              .run()
-          }
-          return
-        }
+      const deleteOldSubjects = db
+        .delete(admissionApplicationSubjects)
+        .where(
+          and(
+            eq(admissionApplicationSubjects.applicationId, existing.id),
+            activeApplicationGuard
+          )
+        )
 
-        const inserted = await tx
-          .insert(admissionApplications)
-          .values({
-            userId: user.id,
-            academicYearClassId: parsed.data.academicYearClassId,
-            streamId: parsed.data.streamId ?? null,
-            dateOfBirth: parsed.data.dateOfBirth,
-            gender: parsed.data.gender,
-            guardianName: parsed.data.guardianName,
-            guardianPhone: parsed.data.guardianPhone,
-            address: parsed.data.address,
-            previousSchool: parsed.data.previousSchool,
-            photoKey,
-            status: "submitted",
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning({ id: admissionApplications.id })
-          .get()
-        if (!inserted) {
-          throw new Error("The application could not be saved.")
-        }
-        if (selectedSubjectIds.length > 0) {
-          await tx.insert(admissionApplicationSubjects)
-            .values(
-              selectedSubjectIds.map((subjectId) => ({
-                applicationId: inserted.id,
-                academicYearClassId: parsed.data.academicYearClassId,
-                subjectId,
-              }))
-            )
-            .run()
-        }
-      },
-      { behavior: "immediate" }
-    )
+      const updatedResults =
+        selectedSubjectIds.length > 0
+          ? await db.batch([
+              updateApplication,
+              deleteOldSubjects,
+              db
+                .insert(admissionApplicationSubjects)
+                .select(
+                  sql.join(
+                    selectedSubjectIds.map(
+                      (subjectId) =>
+                        sql`select ${existing.id}, ${parsed.data.academicYearClassId}, ${subjectId} where ${activeApplicationGuard}`
+                    ),
+                    sql` union all `
+                  )
+                ),
+            ])
+          : await db.batch([updateApplication, deleteOldSubjects])
+
+      if (updatedResults[0].length === 0) {
+        throw new AdmissionStateError(
+          "This application is no longer available for changes."
+        )
+      }
+    } else {
+      const insertApplication = db
+        .insert(admissionApplications)
+        .values({
+          userId: user.id,
+          academicYearClassId: parsed.data.academicYearClassId,
+          streamId: parsed.data.streamId ?? null,
+          dateOfBirth: parsed.data.dateOfBirth,
+          gender: parsed.data.gender,
+          guardianName: parsed.data.guardianName,
+          guardianPhone: parsed.data.guardianPhone,
+          address: parsed.data.address,
+          previousSchool: parsed.data.previousSchool,
+          photoKey,
+          status: "submitted",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: admissionApplications.id })
+
+      const insertedResults =
+        selectedSubjectIds.length > 0
+          ? await db.batch([
+              insertApplication,
+              db
+                .insert(admissionApplicationSubjects)
+                .select(
+                  sql.join(
+                    selectedSubjectIds.map(
+                      (subjectId) =>
+                        sql`select ${admissionApplications.id}, ${admissionApplications.academicYearClassId}, ${subjectId} from ${admissionApplications} where ${admissionApplications.userId} = ${user.id} and ${admissionApplications.academicYearClassId} = ${parsed.data.academicYearClassId} and ${admissionApplications.status} = 'submitted'`
+                    ),
+                    sql` union all `
+                  )
+                ),
+            ])
+          : await db.batch([insertApplication])
+
+      if (!insertedResults[0][0]) {
+        throw new Error("The application could not be saved.")
+      }
+    }
   } catch (error) {
     if (photo) {
       try {
@@ -531,122 +553,99 @@ export async function placeApprovedApplicantAction(
   }
 
   let placement: { studentNumber: string; rollNumber: string }
+  const yearCode = review.yearLabel.replace(/\D/g, "").slice(0, 6)
+  const studentNumber =
+    review.studentNumber ??
+    `STU-${yearCode}-${String(review.id).padStart(6, "0")}`
+  const placedAt = new Date().toISOString()
+
   try {
-    placement = await db.transaction(
-      async (tx) => {
-        const application = await tx
-          .select({
-            status: admissionApplications.status,
-            userId: admissionApplications.userId,
-            academicYearClassId: admissionApplications.academicYearClassId,
-            streamId: admissionApplications.streamId,
-          })
-          .from(admissionApplications)
-          .where(eq(admissionApplications.id, review.id))
-          .get()
-        if (!application || application.status !== "approved") {
-          throw new AdmissionStateError(
-            "Only approved applicants awaiting placement can be placed."
-          )
-        }
+    const insertStudentIfNeeded = db.insert(students).select(sql`
+      select a.user_id, ${studentNumber}, ${placedAt}
+      from admission_applications a
+      join sections s on s.id = ${parsed.data.sectionId}
+        and s.academic_year_class_id = a.academic_year_class_id
+      where a.id = ${review.id}
+        and a.status = 'approved'
+        and (select count(*) from enrollments e where e.section_id = s.id) < s.seat_limit
+        and not exists (select 1 from enrollments e where e.application_id = a.id)
+        and not exists (select 1 from students st where st.user_id = a.user_id)
+    `)
 
-        const existingEnrollment = await tx
-          .select({ applicationId: enrollments.applicationId })
-          .from(enrollments)
-          .where(eq(enrollments.applicationId, review.id))
-          .get()
-        if (existingEnrollment) {
-          throw new AdmissionStateError("This applicant has already been placed.")
-        }
+    const insertEnrollment = db
+      .insert(enrollments)
+      .select(sql`
+        select a.id, a.user_id, a.academic_year_class_id, s.id, a.stream_id,
+          printf('%03d', coalesce((
+            select max(cast(e.roll_number as integer))
+            from enrollments e
+            where e.section_id = s.id
+          ), 0) + 1),
+          ${placedAt}
+        from admission_applications a
+        join sections s on s.id = ${parsed.data.sectionId}
+          and s.academic_year_class_id = a.academic_year_class_id
+        where a.id = ${review.id}
+          and a.status = 'approved'
+          and (select count(*) from enrollments e where e.section_id = s.id) < s.seat_limit
+          and not exists (select 1 from enrollments e where e.application_id = a.id)
+      `)
+      .returning({ rollNumber: enrollments.rollNumber })
 
-        const section = await tx
-          .select({
-            id: sections.id,
-            seatLimit: sections.seatLimit,
-            occupiedSeats: sql<number>`(
-              SELECT COUNT(*)
-              FROM ${enrollments}
-              WHERE ${enrollments.sectionId} = ${sections.id}
-            )`,
-          })
-          .from(sections)
-          .where(
-            and(
-              eq(sections.id, parsed.data.sectionId),
-              eq(sections.academicYearClassId, application.academicYearClassId)
-            )
+    const insertEnrollmentSubjects = db
+      .insert(enrollmentSubjects)
+      .select(sql`
+        select a.id, a.academic_year_class_id, app_subjects.subject_id
+        from admission_applications a
+        join admission_application_subjects app_subjects
+          on app_subjects.application_id = a.id
+        where a.id = ${review.id}
+          and exists (
+            select 1 from enrollments e where e.application_id = a.id
           )
-          .get()
-        if (!section) {
-          throw new AdmissionStateError(
-            "Choose a section in the applicant's class and year."
-          )
-        }
-        if (section.occupiedSeats >= section.seatLimit) {
-          throw new AdmissionStateError(
-            "That section is full. The applicant remains approved and unplaced."
-          )
-        }
+      `)
 
-        const existingStudent = await tx
-          .select({ studentNumber: students.studentNumber })
-          .from(students)
-          .where(eq(students.userId, application.userId))
-          .get()
-        const yearCode = review.yearLabel.replace(/\D/g, "").slice(0, 6)
-        const studentNumber =
-          existingStudent?.studentNumber ??
-          `STU-${yearCode}-${String(review.id).padStart(6, "0")}`
+    const [, insertedEnrollments] = await db.batch([
+      insertStudentIfNeeded,
+      insertEnrollment,
+      insertEnrollmentSubjects,
+    ])
 
-        const currentRoll = await tx
-          .select({
-            value: sql<number>`COALESCE(MAX(CAST(${enrollments.rollNumber} AS INTEGER)), 0)`,
-          })
-          .from(enrollments)
-          .where(eq(enrollments.sectionId, section.id))
-          .get()
-        const rollNumber = String((currentRoll?.value ?? 0) + 1).padStart(
-          3,
-          "0"
+    const placed = insertedEnrollments[0]
+    if (!placed) {
+      const current = await getAdminAdmissionReview(
+        parsed.data.applicationId
+      )
+      if (current?.rollNumber) {
+        return errorState("This applicant has already been placed.")
+      }
+      if (!current || current.status !== "approved") {
+        return errorState(
+          "Only approved applicants awaiting placement can be placed."
         )
-        const now = new Date().toISOString()
+      }
+      const currentSection = current.sections.find(
+        (candidate) => candidate.id === parsed.data.sectionId
+      )
+      if (!currentSection) {
+        return errorState(
+          "Choose a section in the applicant's class and year."
+        )
+      }
+      if (currentSection.occupiedSeats >= currentSection.seatLimit) {
+        return errorState(
+          "That section is full. The applicant remains approved and unplaced."
+        )
+      }
+      return errorState(
+        "Placement could not be completed because the application or section changed. Refresh and try again."
+      )
+    }
 
-        if (!existingStudent) {
-          await tx.insert(students)
-            .values({
-              userId: application.userId,
-              studentNumber,
-              createdAt: now,
-            })
-            .run()
-        }
-        await tx.insert(enrollments)
-          .values({
-            applicationId: review.id,
-            userId: application.userId,
-            academicYearClassId: application.academicYearClassId,
-            sectionId: section.id,
-            streamId: application.streamId,
-            rollNumber,
-            createdAt: now,
-          })
-          .run()
-        if (review.subjects.length > 0) {
-          await tx.insert(enrollmentSubjects)
-            .values(
-              review.subjects.map((subject) => ({
-                applicationId: review.id,
-                academicYearClassId: application.academicYearClassId,
-                subjectId: subject.id,
-              }))
-            )
-            .run()
-        }
-
-        return { studentNumber, rollNumber }
-      },
-      { behavior: "immediate" }
-    )
+    placement = {
+      studentNumber,
+      rollNumber: placed.rollNumber,
+    }
   } catch (error) {
     if (error instanceof AdmissionStateError) {
       return errorState(error.message)

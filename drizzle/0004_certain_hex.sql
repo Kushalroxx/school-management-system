@@ -1,0 +1,1 @@
+ALTER TABLE `admission_applications` ADD `revision` integer DEFAULT 0 NOT NULL;

@@ -48,19 +48,21 @@ flowchart TD
 
 ```mermaid
 erDiagram
-    APPLICATION ||--o| STUDENT : becomes
-    STUDENT }o--o{ GUARDIAN : has
-    STUDENT ||--o{ ENROLMENT : has
-    CLASS_SECTION ||--o{ ENROLMENT : contains
-    CLASS_SECTION }o--o{ SUBJECT : studies
-    ENROLMENT ||--o{ INVOICE : billed
-    INVOICE ||--o{ PAYMENT : settled_by
-    PAYMENT ||--|| RECEIPT : produces
-    EXAM ||--o{ ADMIT_CARD : issues
-    ENROLMENT ||--o{ ADMIT_CARD : receives
-    EXAM ||--o{ MARK : records
+    APPLICATION |o--o| STUDENT : becomes
+    STUDENT ||--o{ ENROLMENT : "has each year"
+    SCHOOL_CLASS ||--o{ SECTION : divided_into
+    SECTION ||--o{ ENROLMENT : holds
+    STREAM |o--o{ ENROLMENT : "chosen in 11 and 12"
+    ENROLMENT }o--o{ SUBJECT : takes
+    TEACHER }o--o{ SECTION : teaches
+    TEACHER }o--o{ SUBJECT : teaches
+    ENROLMENT ||--o{ ATTENDANCE : records
+    ENROLMENT ||--o{ FEE_DUE : owes
+    FEE_DUE ||--o{ RECEIPT : paid_by
+    EXAM ||--o{ PAPER : schedules
+    SUBJECT ||--o{ PAPER : for
     ENROLMENT ||--o{ MARK : earns
-    SUBJECT ||--o{ MARK : for
+    PAPER ||--o{ MARK : records
 ```
 
 ## 5. Marks Entry, Approval & Correction Flow

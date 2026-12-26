@@ -3,6 +3,7 @@ import {
   BookOpenCheck,
   BookOpenText,
   CalendarDays,
+  ClipboardList,
   CircleDollarSign,
   GraduationCap,
   Layers3,
@@ -22,6 +23,7 @@ const setupAreas = [
   { href: "fees", label: "Semester fees", icon: CircleDollarSign },
   { href: "teachers", label: "Teacher accounts", icon: Users },
   { href: "assignments", label: "Teaching assignments", icon: BookOpenCheck },
+  { href: "exams", label: "Exams and papers", icon: ClipboardList },
 ]
 
 export default async function AcademicSetupPage() {

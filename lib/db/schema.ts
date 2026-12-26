@@ -377,3 +377,60 @@ export const teacherAssignments = sqliteTable(
     ),
   ]
 )
+
+export const exams = sqliteTable(
+  "exams",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    semester: integer("semester").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("exams_id_offering_unique").on(
+      table.id,
+      table.academicYearClassId
+    ),
+    uniqueIndex("exams_class_semester_unique").on(
+      table.academicYearClassId,
+      table.semester
+    ),
+    check("exams_semester_range", sql`${table.semester} BETWEEN 1 AND 12`),
+  ]
+)
+
+export const papers = sqliteTable(
+  "papers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    examId: integer("exam_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    subjectId: integer("subject_id").notNull(),
+    examDate: text("exam_date").notNull(),
+    startTime: text("start_time").notNull(),
+    endTime: text("end_time").notNull(),
+    maxMarks: integer("max_marks").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "papers_exam_offering_fk",
+      columns: [table.examId, table.academicYearClassId],
+      foreignColumns: [exams.id, exams.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "papers_subject_offering_fk",
+      columns: [table.subjectId, table.academicYearClassId],
+      foreignColumns: [subjects.id, subjects.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("papers_exam_subject_unique").on(table.examId, table.subjectId),
+    index("papers_subject_index").on(table.subjectId),
+    check("papers_max_marks_positive", sql`${table.maxMarks} > 0`),
+    check("papers_time_range", sql`${table.endTime} > ${table.startTime}`),
+  ]
+)

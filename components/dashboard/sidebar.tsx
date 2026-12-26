@@ -2,6 +2,7 @@ import Link from "next/link"
 import {
   BookOpenCheck,
   CalendarDays,
+  ClipboardList,
   LayoutDashboard,
   Users,
 } from "lucide-react"
@@ -20,6 +21,11 @@ const adminLinks = [
     href: "/admin/academic-setup/assignments",
     label: "Assignments",
     icon: BookOpenCheck,
+  },
+  {
+    href: "/admin/academic-setup/exams",
+    label: "Exams",
+    icon: ClipboardList,
   },
 ]
 

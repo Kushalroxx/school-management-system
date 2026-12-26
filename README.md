@@ -22,20 +22,28 @@ npx shadcn@latest add button
    npm run db:migrate:local
    ```
 4. Seed a development admin account (local D1 only) for testing `/login` and `/admin/dashboard`:
+
    ```bash
    npm run db:seed:admin
    ```
+
    Default dev credentials (override via `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD`):
    - **Email:** `admin@example.com`
    - **Username:** `admin`
    - **Password:** `Admin@12345678`
 
    > **Warning:** This script is strictly for local development (`--local` only) and refuses to run when `NODE_ENV=production`. Re-running it updates/resets the existing dev admin account.
-5. Run the Next.js dev server (uses local D1 via `initOpenNextCloudflareForDev()`):
+
+5. Optionally seed demo academic setup and exam schedules (local D1 only):
+   ```bash
+   npm run db:seed:demo
+   ```
+   This adds classes 11 and 12, streams, subjects, board rules and exam papers to the local database. It is safe to re-run and does not delete existing data.
+6. Run the Next.js dev server (uses local D1 via `initOpenNextCloudflareForDev()`):
    ```bash
    npm run dev
    ```
-6. Preview inside the local Cloudflare Workers runtime (`workerd`):
+7. Preview inside the local Cloudflare Workers runtime (`workerd`):
    ```bash
    npm run cf:preview
    ```

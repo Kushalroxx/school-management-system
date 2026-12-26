@@ -377,3 +377,184 @@ export const teacherAssignments = sqliteTable(
     ),
   ]
 )
+
+export const admissionApplications = sqliteTable(
+  "admission_applications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    streamId: integer("stream_id"),
+    dateOfBirth: text("date_of_birth").notNull(),
+    gender: text("gender", {
+      enum: ["female", "male", "non_binary", "prefer_not_to_say"],
+    }).notNull(),
+    guardianName: text("guardian_name").notNull(),
+    guardianPhone: text("guardian_phone").notNull(),
+    address: text("address").notNull(),
+    previousSchool: text("previous_school").notNull().default(""),
+    photoKey: text("photo_key").notNull(),
+    status: text("status", {
+      enum: ["submitted", "changes_needed", "approved", "rejected"],
+    })
+      .notNull()
+      .default("submitted"),
+    adminMessage: text("admin_message").notNull().default(""),
+    reviewedBy: text("reviewed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "admission_applications_stream_offering_fk",
+      columns: [table.streamId, table.academicYearClassId],
+      foreignColumns: [streams.id, streams.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("admission_applications_user_offering_unique").on(
+      table.userId,
+      table.academicYearClassId
+    ),
+    uniqueIndex("admission_applications_id_offering_unique").on(
+      table.id,
+      table.academicYearClassId
+    ),
+    index("admission_applications_status_index").on(table.status),
+    index("admission_applications_offering_index").on(
+      table.academicYearClassId
+    ),
+    check(
+      "admission_applications_gender_valid",
+      sql`${table.gender} IN ('female', 'male', 'non_binary', 'prefer_not_to_say')`
+    ),
+  ]
+)
+
+export const admissionApplicationSubjects = sqliteTable(
+  "admission_application_subjects",
+  {
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id").notNull(),
+    subjectId: integer("subject_id").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "admission_application_subjects_application_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        admissionApplications.id,
+        admissionApplications.academicYearClassId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "admission_application_subjects_subject_offering_fk",
+      columns: [table.subjectId, table.academicYearClassId],
+      foreignColumns: [subjects.id, subjects.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("admission_application_subjects_unique").on(
+      table.applicationId,
+      table.subjectId
+    ),
+    index("admission_application_subjects_offering_index").on(
+      table.academicYearClassId
+    ),
+  ]
+)
+
+export const students = sqliteTable(
+  "students",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "restrict" }),
+    studentNumber: text("student_number").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("students_student_number_unique").on(table.studentNumber),
+  ]
+)
+
+export const enrollments = sqliteTable(
+  "enrollments",
+  {
+    applicationId: integer("application_id")
+      .primaryKey()
+      .references(() => admissionApplications.id, { onDelete: "restrict" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => students.userId, { onDelete: "restrict" }),
+    academicYearClassId: integer("academic_year_class_id").notNull(),
+    sectionId: integer("section_id").notNull(),
+    streamId: integer("stream_id"),
+    rollNumber: text("roll_number").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "enrollments_application_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        admissionApplications.id,
+        admissionApplications.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "enrollments_section_offering_fk",
+      columns: [table.sectionId, table.academicYearClassId],
+      foreignColumns: [sections.id, sections.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "enrollments_stream_offering_fk",
+      columns: [table.streamId, table.academicYearClassId],
+      foreignColumns: [streams.id, streams.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("enrollments_user_offering_unique").on(
+      table.userId,
+      table.academicYearClassId
+    ),
+    uniqueIndex("enrollments_id_offering_unique").on(
+      table.applicationId,
+      table.academicYearClassId
+    ),
+    uniqueIndex("enrollments_section_roll_unique").on(
+      table.sectionId,
+      table.rollNumber
+    ),
+    index("enrollments_section_index").on(table.sectionId),
+  ]
+)
+
+export const enrollmentSubjects = sqliteTable(
+  "enrollment_subjects",
+  {
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id").notNull(),
+    subjectId: integer("subject_id").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "enrollment_subjects_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "enrollment_subjects_subject_offering_fk",
+      columns: [table.subjectId, table.academicYearClassId],
+      foreignColumns: [subjects.id, subjects.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("enrollment_subjects_unique").on(
+      table.applicationId,
+      table.subjectId
+    ),
+    index("enrollment_subjects_subject_index").on(table.subjectId),
+  ]
+)

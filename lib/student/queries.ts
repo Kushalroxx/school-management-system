@@ -15,6 +15,9 @@ import {
   getActiveAcademicYear,
   getStudentNotices,
 } from "@/lib/notices/queries"
+import { getStudentAttendanceData } from "@/lib/attendance/queries/student"
+import { getTodayIsoDate } from "@/lib/attendance/queries/shared"
+import { getPublishedResultsForStudent } from "@/lib/services/results"
 
 export async function getStudentDashboardData(userId: string) {
   const db = getDb()
@@ -35,6 +38,13 @@ export async function getStudentDashboardData(userId: string) {
       latestApplication: null,
       recentNotices: [],
       totalNotices: 0,
+      attendance: {
+        monthly: { presentDays: 0, absentDays: 0, totalDays: 0, percentage: 0 },
+        overall: { presentDays: 0, absentDays: 0, totalDays: 0, percentage: 0 },
+        hasEnrollment: false,
+      },
+      latestPublishedResult: null,
+      publishedResultsCount: 0,
     }
   }
 
@@ -89,18 +99,26 @@ export async function getStudentDashboardData(userId: string) {
 
   const enrollment = enrollmentRows[0] ?? null
 
-  const enrolledSubjects = enrollment
-    ? await db
-        .select({
-          id: subjects.id,
-          code: subjects.code,
-          name: subjects.name,
-          category: subjects.category,
-        })
-        .from(enrollmentSubjects)
-        .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
-        .where(eq(enrollmentSubjects.applicationId, enrollment.applicationId))
-    : []
+  const currentMonth = getTodayIsoDate().slice(0, 7)
+  const [enrolledSubjects, attendanceData, publishedResults] =
+    await Promise.all([
+      enrollment
+        ? db
+            .select({
+              id: subjects.id,
+              code: subjects.code,
+              name: subjects.name,
+              category: subjects.category,
+            })
+            .from(enrollmentSubjects)
+            .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
+            .where(
+              eq(enrollmentSubjects.applicationId, enrollment.applicationId)
+            )
+        : Promise.resolve([]),
+      getStudentAttendanceData(userId, currentMonth),
+      getPublishedResultsForStudent(userId),
+    ])
 
   return {
     activeYear,
@@ -110,5 +128,12 @@ export async function getStudentDashboardData(userId: string) {
     latestApplication: applicationRows[0] ?? null,
     recentNotices: allNotices.slice(0, 4),
     totalNotices: allNotices.length,
+    attendance: {
+      monthly: attendanceData.monthly,
+      overall: attendanceData.overall,
+      hasEnrollment: Boolean(attendanceData.enrollment),
+    },
+    latestPublishedResult: publishedResults[0] ?? null,
+    publishedResultsCount: publishedResults.length,
   }
 }

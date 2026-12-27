@@ -64,6 +64,20 @@
       "when": 1798379117449,
       "tag": "0008_boring_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798395464666,
+      "tag": "0009_daily_changeling",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798397212277,
+      "tag": "0010_lyrical_vermin",
+      "breakpoints": true
     }
   ]
 }

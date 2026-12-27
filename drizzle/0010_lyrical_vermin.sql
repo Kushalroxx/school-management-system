@@ -1,0 +1,1 @@
+ALTER TABLE `board_rules` ADD `grade_scale` text DEFAULT '[{"grade":"A+","minPercentage":90},{"grade":"A","minPercentage":80},{"grade":"B+","minPercentage":70},{"grade":"B","minPercentage":60},{"grade":"C","minPercentage":50},{"grade":"D","minPercentage":40},{"grade":"E","minPercentage":0}]' NOT NULL;

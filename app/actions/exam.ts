@@ -14,6 +14,7 @@ import {
   subjects,
 } from "@/lib/db/schema"
 import { isDatabaseConstraintError } from "@/lib/services/academic"
+import { getPaperClashesForOffering } from "@/lib/services/exams"
 import {
   examSchema,
   paperSchema,
@@ -170,12 +171,20 @@ export async function createPaperAction(
     }
   }
 
+  let insertedPaperId: number
   try {
-    await db.insert(papers).values({
-      ...parsed.data,
-      academicYearClassId: exam.academicYearClassId,
-      createdAt: new Date().toISOString(),
-    })
+    const [inserted] = await db
+      .insert(papers)
+      .values({
+        ...parsed.data,
+        academicYearClassId: exam.academicYearClassId,
+        createdAt: new Date().toISOString(),
+      })
+      .returning({ id: papers.id })
+    if (!inserted) {
+      throw new Error("The paper could not be saved.")
+    }
+    insertedPaperId = inserted.id
   } catch (error) {
     if (isDatabaseConstraintError(error)) {
       return {
@@ -187,7 +196,30 @@ export async function createPaperAction(
     throw error
   }
 
+  const clashes = await getPaperClashesForOffering(exam.academicYearClassId)
+  const insertedClashes = clashes.filter(
+    (clash) =>
+      clash.paper.id === insertedPaperId ||
+      clash.conflictingPaper.id === insertedPaperId
+  )
+  const warning =
+    insertedClashes.length > 0
+      ? `${insertedClashes.length} student timetable ${
+          insertedClashes.length === 1 ? "clash was" : "clashes were"
+        } detected. ${insertedClashes
+          .slice(0, 3)
+          .map(
+            (clash) =>
+              `${clash.paper.subjectCode} overlaps ${clash.conflictingPaper.subjectCode} for ${clash.students.length} student${clash.students.length === 1 ? "" : "s"}`
+          )
+          .join("; ")}${insertedClashes.length > 3 ? "; …" : ""}. Review the clash warnings below.`
+      : undefined
+
   revalidatePath("/admin/academic-setup")
   revalidatePath("/admin/academic-setup/exams")
-  return { message: "Paper added to the exam schedule.", success: true }
+  return {
+    message: "Paper added to the exam schedule.",
+    success: true,
+    warning,
+  }
 }

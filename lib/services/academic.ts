@@ -3,6 +3,7 @@ import "server-only"
 import { asc, desc, eq } from "drizzle-orm"
 
 import { getDb } from "@/lib/db"
+import { parseGradeScale } from "@/lib/grading"
 import {
   academicYearClasses,
   academicYears,
@@ -186,7 +187,7 @@ export async function getSubjects() {
 
 export async function getBoardRules() {
   const db = getDb()
-  return db
+  const rows = await db
     .select({
       id: boardRules.id,
       academicYearClassId: boardRules.academicYearClassId,
@@ -196,6 +197,7 @@ export async function getBoardRules() {
       minimumCompulsory: boardRules.minimumCompulsory,
       minimumElectives: boardRules.minimumElectives,
       passPercentage: boardRules.passPercentage,
+      gradeScale: boardRules.gradeScale,
       combinationNotes: boardRules.combinationNotes,
       className: classes.name,
       yearLabel: academicYears.label,
@@ -212,6 +214,11 @@ export async function getBoardRules() {
     )
     .orderBy(desc(academicYears.startDate), asc(classes.sortOrder))
     .limit(listLimit)
+
+  return rows.map((row) => ({
+    ...row,
+    gradeScale: parseGradeScale(row.gradeScale),
+  }))
 }
 
 export async function getFeeStructures() {

@@ -52,13 +52,13 @@ export type YearlyStudentRow = {
   monthlyBreakdown: Record<string, YearlyMonthCell>
 }
 
-const db = getDb()
 
 export async function getDailyAttendanceWorkspace(
   actor: AttendanceActor,
   sectionId: number,
   attendanceDate: string
 ) {
+  const db = getDb()
   const allowed = await getAttendanceSections(actor)
   const section = allowed.find((s) => s.sectionId === sectionId)
   if (!section) return null
@@ -120,6 +120,7 @@ export async function getMonthlyAttendanceSummary(
   sectionId: number,
   month: string // YYYY-MM
 ) {
+  const db = getDb()
   const allowed = await getAttendanceSections(actor)
   const section = allowed.find((s) => s.sectionId === sectionId)
   if (!section) return null
@@ -213,6 +214,7 @@ export async function getYearlyAttendanceSummary(
   actor: AttendanceActor,
   sectionId: number
 ) {
+  const db = getDb()
   const [activeYear, allowed] = await Promise.all([
     getActiveAttendanceAcademicYear(),
     getAttendanceSections(actor),

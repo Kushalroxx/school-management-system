@@ -15,6 +15,7 @@ import {
   sections,
   streams,
   subjects,
+  users,
 } from "@/lib/db/schema"
 
 const listLimit = 200
@@ -206,4 +207,182 @@ export async function getStudentExamSchedule(userId: string) {
     enrollment,
     exams: [...examsById.values()],
   }
+}
+
+export type PaperClashStudent = {
+  applicationId: number
+  studentName: string
+  rollNumber: string
+  sectionName: string
+}
+
+export type ExamPaperClash = {
+  academicYearClassId: number
+  className: string
+  yearLabel: string
+  paper: {
+    id: number
+    examId: number
+    semester: number
+    subjectId: number
+    subjectCode: string
+    subjectName: string
+    examDate: string
+    startTime: string
+    endTime: string
+  }
+  conflictingPaper: {
+    id: number
+    examId: number
+    semester: number
+    subjectId: number
+    subjectCode: string
+    subjectName: string
+    examDate: string
+    startTime: string
+    endTime: string
+  }
+  students: PaperClashStudent[]
+}
+
+export async function getPaperClashesForOffering(
+  academicYearClassId: number
+): Promise<ExamPaperClash[]> {
+  const db = getDb()
+  const [paperRows, enrolledRows, choiceRows] = await Promise.all([
+    db
+      .select({
+        id: papers.id,
+        examId: papers.examId,
+        semester: exams.semester,
+        academicYearClassId: papers.academicYearClassId,
+        className: classes.name,
+        yearLabel: academicYears.label,
+        subjectId: papers.subjectId,
+        subjectCode: subjects.code,
+        subjectName: subjects.name,
+        examDate: papers.examDate,
+        startTime: papers.startTime,
+        endTime: papers.endTime,
+      })
+      .from(papers)
+      .innerJoin(exams, eq(papers.examId, exams.id))
+      .innerJoin(
+        academicYearClasses,
+        eq(papers.academicYearClassId, academicYearClasses.id)
+      )
+      .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
+      .innerJoin(
+        academicYears,
+        eq(academicYearClasses.academicYearId, academicYears.id)
+      )
+      .innerJoin(subjects, eq(papers.subjectId, subjects.id))
+      .where(eq(papers.academicYearClassId, academicYearClassId))
+      .orderBy(asc(papers.examDate), asc(papers.startTime), asc(subjects.name)),
+    db
+      .select({
+        applicationId: enrollments.applicationId,
+        rollNumber: enrollments.rollNumber,
+        studentName: users.name,
+        sectionName: sections.name,
+      })
+      .from(enrollments)
+      .innerJoin(users, eq(enrollments.userId, users.id))
+      .innerJoin(sections, eq(enrollments.sectionId, sections.id))
+      .where(eq(enrollments.academicYearClassId, academicYearClassId)),
+    db
+      .select({
+        applicationId: enrollmentSubjects.applicationId,
+        subjectId: enrollmentSubjects.subjectId,
+      })
+      .from(enrollmentSubjects)
+      .where(
+        eq(enrollmentSubjects.academicYearClassId, academicYearClassId)
+      ),
+  ])
+
+  const subjectsByApplication = new Map<number, Set<number>>()
+  for (const choice of choiceRows) {
+    const set = subjectsByApplication.get(choice.applicationId) ?? new Set<number>()
+    set.add(choice.subjectId)
+    subjectsByApplication.set(choice.applicationId, set)
+  }
+
+  const clashes: ExamPaperClash[] = []
+  for (let i = 0; i < paperRows.length; i += 1) {
+    for (let j = i + 1; j < paperRows.length; j += 1) {
+      const first = paperRows[i]
+      const second = paperRows[j]
+      if (
+        first.examDate !== second.examDate ||
+        first.startTime >= second.endTime ||
+        second.startTime >= first.endTime
+      ) {
+        continue
+      }
+
+      const affectedStudents = enrolledRows
+        .filter((student) => {
+          const chosen = subjectsByApplication.get(student.applicationId)
+          return (
+            chosen?.has(first.subjectId) && chosen?.has(second.subjectId)
+          )
+        })
+        .sort(
+          (a, b) =>
+            a.sectionName.localeCompare(b.sectionName) ||
+            a.rollNumber.localeCompare(b.rollNumber)
+        )
+
+      if (affectedStudents.length === 0) {
+        continue
+      }
+
+      clashes.push({
+        academicYearClassId,
+        className: first.className,
+        yearLabel: first.yearLabel,
+        paper: {
+          id: first.id,
+          examId: first.examId,
+          semester: first.semester,
+          subjectId: first.subjectId,
+          subjectCode: first.subjectCode,
+          subjectName: first.subjectName,
+          examDate: first.examDate,
+          startTime: first.startTime,
+          endTime: first.endTime,
+        },
+        conflictingPaper: {
+          id: second.id,
+          examId: second.examId,
+          semester: second.semester,
+          subjectId: second.subjectId,
+          subjectCode: second.subjectCode,
+          subjectName: second.subjectName,
+          examDate: second.examDate,
+          startTime: second.startTime,
+          endTime: second.endTime,
+        },
+        students: affectedStudents,
+      })
+    }
+  }
+
+  return clashes
+}
+
+export async function getAllPaperClashes(): Promise<ExamPaperClash[]> {
+  const db = getDb()
+  const offeringRows = await db
+    .select({ academicYearClassId: exams.academicYearClassId })
+    .from(exams)
+    .groupBy(exams.academicYearClassId)
+    .limit(listLimit)
+
+  const clashesByOffering = await Promise.all(
+    offeringRows.map((row) => getPaperClashesForOffering(row.academicYearClassId))
+  )
+
+  return clashesByOffering.flat()
 }

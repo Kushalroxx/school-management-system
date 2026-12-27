@@ -9,7 +9,7 @@ const roleLabels: Record<UserRole, string> = {
 
 export function Header({ name, role }: { name: string; role: UserRole }) {
   return (
-    <header className="flex min-h-16 items-center justify-between gap-4 border-b bg-background px-4 py-3 sm:px-6">
+    <header className="flex min-h-16 items-center justify-between gap-4 border-b bg-background px-4 py-3 sm:px-6 print:hidden">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{name}</p>
         <p className="text-xs text-muted-foreground">{roleLabels[role]}</p>

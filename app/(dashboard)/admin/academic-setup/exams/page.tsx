@@ -1,7 +1,11 @@
 import { ExamForm } from "@/components/admin/academic-setup/exam-form"
 import { PaperForm } from "@/components/admin/academic-setup/paper-form"
 import { getBoardRules, getSubjects } from "@/lib/services/academic"
-import { getExams, getPapers } from "@/lib/services/exams"
+import {
+  getAllPaperClashes,
+  getExams,
+  getPapers,
+} from "@/lib/services/exams"
 
 const dateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
@@ -15,11 +19,12 @@ function formatExamDate(date: string) {
 }
 
 export default async function ExamsPage() {
-  const [rules, subjects, examRows, paperRows] = await Promise.all([
+  const [rules, subjects, examRows, paperRows, clashes] = await Promise.all([
     getBoardRules(),
     getSubjects(),
     getExams(),
     getPapers(),
+    getAllPaperClashes(),
   ])
   const offerings = rules.map((rule) => ({
     academicYearClassId: rule.academicYearClassId,
@@ -44,6 +49,51 @@ export default async function ExamsPage() {
           each subject&apos;s paper with its date, time and maximum marks.
         </p>
       </header>
+      {clashes.length > 0 ? (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5">
+          <h2 className="text-lg font-semibold">Timetable clash warnings</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            These papers overlap at the same time for students who chose both
+            subjects.
+          </p>
+          <ul className="mt-4 space-y-3 text-sm">
+            {clashes.map((clash) => (
+              <li
+                className="rounded-lg border border-amber-500/30 bg-background/60 p-3"
+                key={`${clash.paper.id}-${clash.conflictingPaper.id}`}
+              >
+                <p className="font-medium">
+                  {clash.className} — {clash.yearLabel}:{" "}
+                  {clash.paper.subjectCode} {clash.paper.subjectName} (Semester{" "}
+                  {clash.paper.semester}) overlaps{" "}
+                  {clash.conflictingPaper.subjectCode}{" "}
+                  {clash.conflictingPaper.subjectName} (Semester{" "}
+                  {clash.conflictingPaper.semester})
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatExamDate(clash.paper.examDate)} ·{" "}
+                  {clash.paper.startTime}–{clash.paper.endTime} vs{" "}
+                  {clash.conflictingPaper.startTime}–
+                  {clash.conflictingPaper.endTime}
+                </p>
+                <p className="mt-1 text-xs">
+                  Affected:{" "}
+                  {clash.students
+                    .slice(0, 8)
+                    .map(
+                      (student) =>
+                        `${student.studentName} (${student.sectionName} / ${student.rollNumber})`
+                    )
+                    .join(", ")}
+                  {clash.students.length > 8
+                    ? ` and ${clash.students.length - 8} more`
+                    : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.8fr)]">
         <div className="space-y-4">
           {examRows.map((exam) => {
@@ -138,9 +188,7 @@ export default async function ExamsPage() {
         </div>
       </div>
       <p className="text-sm text-muted-foreground">
-        Student-specific timetable clash checks will use approved subject
-        choices once student enrolments are connected. Lists show up to the
-        latest 200 exams and papers.
+        Lists show up to the latest 200 exams and papers.
       </p>
     </section>
   )

@@ -27,6 +27,41 @@ export default async function AdminDashboardPage() {
   const { activeYear, stats, classBreakdown, recentApplications, recentNotices } =
     await getAdminDashboardData()
 
+  const pendingTasks = activeYear
+    ? [
+        {
+          label: "Applications awaiting review",
+          count: stats.pendingApplications,
+          href: "/admin/admissions",
+        },
+        {
+          label: "Changes requested from applicants",
+          count: stats.changesNeededApplications,
+          href: "/admin/admissions",
+        },
+        {
+          label: "Approved applicants waiting for a section",
+          count: stats.unplacedApprovedApplications,
+          href: "/admin/admissions",
+        },
+        {
+          label: "Exams with missing marks",
+          count: stats.examsMissingMarks,
+          href: "/admin/results",
+        },
+        {
+          label: "Exams awaiting result publication",
+          count: stats.resultsAwaitingPublication,
+          href: "/admin/results",
+        },
+        {
+          label: "Published results needing republish",
+          count: stats.resultsNeedingRepublish,
+          href: "/admin/results",
+        },
+      ].filter((task) => task.count > 0)
+    : []
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -109,6 +144,35 @@ export default async function AdminDashboardPage() {
 
       {/* KPI Strip */}
       <DashboardStats stats={stats} />
+
+      {/* Pending Tasks */}
+      {activeYear ? (
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+          <h2 className="text-base font-semibold">Pending tasks</h2>
+          {pendingTasks.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              All caught up — no pending tasks right now.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {pendingTasks.map((task) => (
+                <li key={task.label}>
+                  <Link
+                    className="flex items-center justify-between gap-3 py-3 text-sm hover:text-primary"
+                    href={task.href}
+                  >
+                    <span>{task.label}</span>
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      {task.count}
+                      <ArrowRight aria-hidden="true" className="size-4" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
 
       {/* Class Capacity & Setup Readiness */}
       {activeYear && <ClassCapacityCard rows={classBreakdown} />}

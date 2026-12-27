@@ -2,6 +2,8 @@ import Link from "next/link"
 import {
   ArrowRight,
   BookOpen,
+  CalendarCheck,
+  ClipboardList,
   FileCheck2,
   GraduationCap,
   Hash,
@@ -20,6 +22,55 @@ const APPLICATION_STATUS_STYLE: Record<string, string> = {
 export default async function StudentDashboardPage() {
   const user = await requireRole("student")
   const data = await getStudentDashboardData(user.id)
+
+  const pendingTasks: Array<{ label: string; href: string }> = []
+  const latestApplication = data.latestApplication
+  if (latestApplication && latestApplication.status === "changes_needed") {
+    pendingTasks.push({
+      label: "Update your admission application with the requested changes",
+      href: `/student/admissions/apply?applicationId=${latestApplication.id}`,
+    })
+  } else if (!data.enrollment) {
+    if (!latestApplication) {
+      pendingTasks.push({
+        label: "Submit your admission application",
+        href: "/student/admissions/apply",
+      })
+    } else if (latestApplication.status === "submitted") {
+      pendingTasks.push({
+        label: "Your application is waiting for school review",
+        href: "/student/admissions",
+      })
+    } else if (latestApplication.status === "approved") {
+      pendingTasks.push({
+        label: "Approved — waiting for section placement",
+        href: "/student/admissions",
+      })
+    }
+  }
+  if (data.enrollment && data.attendance.overall.totalDays === 0) {
+    pendingTasks.push({
+      label: "No attendance recorded yet for this session",
+      href: "/student/attendance",
+    })
+  }
+  if (data.enrollment && data.publishedResultsCount === 0) {
+    pendingTasks.push({
+      label: "Results have not been published yet",
+      href: "/student/results",
+    })
+  }
+  if (
+    data.enrollment &&
+    data.attendance.hasEnrollment &&
+    data.attendance.overall.totalDays > 0 &&
+    data.attendance.monthly.totalDays === 0
+  ) {
+    pendingTasks.push({
+      label: "No attendance recorded this month yet",
+      href: "/student/attendance",
+    })
+  }
 
   return (
     <section className="space-y-6">
@@ -55,7 +106,7 @@ export default async function StudentDashboardPage() {
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">
@@ -120,7 +171,79 @@ export default async function StudentDashboardPage() {
           </p>
           <p className="mt-1 text-xs text-primary">View all announcements →</p>
         </Link>
+
+        <Link
+          href="/student/attendance"
+          className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:bg-muted/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">
+              Attendance
+            </p>
+            <CalendarCheck className="size-4 text-primary" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {data.attendance.overall.totalDays > 0
+              ? `${data.attendance.overall.percentage}%`
+              : "No data"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {data.attendance.overall.totalDays > 0
+              ? `This month: ${data.attendance.monthly.percentage}% (${data.attendance.monthly.totalDays} day${data.attendance.monthly.totalDays === 1 ? "" : "s"})`
+              : "Session attendance so far"}
+          </p>
+        </Link>
+
+        <Link
+          href="/student/results"
+          className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:bg-muted/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">Results</p>
+            <ClipboardList className="size-4 text-primary" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {data.latestPublishedResult
+              ? `${data.latestPublishedResult.percentage}% · ${data.latestPublishedResult.grade}`
+              : "Pending"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {data.latestPublishedResult
+              ? `Semester ${data.latestPublishedResult.semester} · ${
+                  data.latestPublishedResult.passed ? "Pass" : "Fail"
+                } · ${data.publishedResultsCount} published`
+              : "No published results yet"}
+          </p>
+        </Link>
       </div>
+
+      {/* Pending Tasks */}
+      {data.activeYear ? (
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+          <h2 className="text-base font-semibold text-foreground">
+            Pending tasks
+          </h2>
+          {pendingTasks.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              All caught up — nothing pending right now.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {pendingTasks.map((task) => (
+                <li key={task.label}>
+                  <Link
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-primary"
+                    href={task.href}
+                  >
+                    <span>{task.label}</span>
+                    <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
 
       {/* Main Content Grid */}
       <div className="grid gap-6 lg:grid-cols-12">

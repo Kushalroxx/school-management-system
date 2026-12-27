@@ -149,6 +149,22 @@ const demoOfferings = [
             endTime: "12:00",
             maxMarks: 80,
           },
+          {
+            subjectCode: "CS",
+            stream: null,
+            date: "2026-09-19",
+            startTime: "09:00",
+            endTime: "12:00",
+            maxMarks: 70,
+          },
+          {
+            subjectCode: "ECO",
+            stream: "Commerce",
+            date: "2026-09-19",
+            startTime: "09:00",
+            endTime: "12:00",
+            maxMarks: 80,
+          },
         ],
       },
       { semester: 2, papers: [] },
@@ -287,8 +303,98 @@ const demoStudents = [
   },
 ]
 
+const demoGradeScale = [
+  { grade: "A+", minPercentage: 90 },
+  { grade: "A", minPercentage: 80 },
+  { grade: "B+", minPercentage: 70 },
+  { grade: "B", minPercentage: 60 },
+  { grade: "C", minPercentage: 50 },
+  { grade: "D", minPercentage: 40 },
+  { grade: "E", minPercentage: 0 },
+]
+
 const demoTeacherPasswordHash = await hashPassword(demoTeacher.password)
 const demoStudentPasswordHash = await hashPassword(demoStudentPassword)
+
+const demoScoreProfiles = {
+  "student1@example.com": { base: 88, spread: 4 },
+  "student2@example.com": { base: 78, spread: 4 },
+  "student3@example.com": { base: 68, spread: 4 },
+  "student4@example.com": { base: 58, spread: 4 },
+}
+
+function demoScoreFor(student, paperIndex, maxMarks) {
+  const profile = demoScoreProfiles[student.email]
+  const offset = [0, -profile.spread, profile.spread][paperIndex % 3]
+  const percentage = Math.max(50, Math.min(95, profile.base + offset))
+  return Math.min(
+    maxMarks,
+    Math.max(1, Math.round((maxMarks * percentage) / 100))
+  )
+}
+
+function isoDateInKolkata(date) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(date)
+}
+
+function recentSchoolDays(count) {
+  const days = []
+  const cursor = new Date()
+  while (days.length < count) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1)
+    const iso = isoDateInKolkata(cursor)
+    const weekday = new Date(`${iso}T00:00:00Z`).getUTCDay()
+    if (weekday !== 0 && weekday !== 6) {
+      days.push(iso)
+    }
+  }
+  return days
+}
+
+const demoAttendanceDays = recentSchoolDays(6)
+const demoAbsenceDays = {
+  "student1@example.com": [2],
+  "student2@example.com": [],
+  "student3@example.com": [4],
+  "student4@example.com": [1],
+}
+
+const demoNotices = [
+  {
+    targetType: "school",
+    title: "Welcome to the 2026-27 academic year",
+    body: "Classes begin on 1 April 2026. Please check the notice board and your dashboard for updates throughout the term.",
+  },
+  {
+    targetType: "class",
+    className: "Class 11",
+    title: "Class 11 semester 1 exam schedule published",
+    body: "The semester 1 papers run from 14 September to 21 September 2026. Review your admit card and subject schedule before the exams.",
+  },
+  {
+    targetType: "section",
+    className: "Class 11",
+    sectionName: "A",
+    title: "Section A parent-teacher meeting",
+    body: "The parent-teacher meeting for Class 11 Section A is on Saturday, 22 August 2026 at 10:00 AM in the school auditorium.",
+  },
+  {
+    targetType: "stream",
+    className: "Class 11",
+    streamName: "Science",
+    title: "Science practical lab schedule",
+    body: "Science practical sessions are held every Tuesday and Thursday afternoon in the Physics and Chemistry labs. Bring your lab record book.",
+  },
+  {
+    targetType: "subject",
+    className: "Class 11",
+    subjectCode: "PHY",
+    title: "Physics formula sheet",
+    body: "A formula sheet for the semester 1 Physics paper is available from the subject teacher. Practice numerical problems from chapters 1 to 4.",
+  },
+]
 
 const statements = [
   `INSERT OR IGNORE INTO academic_years (
@@ -418,6 +524,7 @@ WHERE ay.label = ${sqlString(demoYear.label)}
   minimum_compulsory,
   minimum_electives,
   pass_percentage,
+  grade_scale,
   combination_notes,
   updated_at
 )
@@ -429,6 +536,7 @@ SELECT
   ${offering.rule.minimumCompulsory},
   ${offering.rule.minimumElectives},
   ${offering.rule.passPercentage},
+  ${sqlString(JSON.stringify(demoGradeScale))},
   ${sqlString(offering.rule.combinationNotes)},
   ${sqlString(now)}
 FROM academic_year_classes ayc
@@ -443,6 +551,7 @@ ON CONFLICT(academic_year_class_id) DO UPDATE SET
   minimum_compulsory = excluded.minimum_compulsory,
   minimum_electives = excluded.minimum_electives,
   pass_percentage = excluded.pass_percentage,
+  grade_scale = excluded.grade_scale,
   combination_notes = excluded.combination_notes,
   updated_at = excluded.updated_at;`)
 
@@ -743,6 +852,171 @@ WHERE ay.label = ${sqlString(demoYear.label)}
   AND subj.code = ${sqlString(teacherAssignment.subjectCode)}
   AND lower(st.name) = lower(${sqlString(teacherAssignment.streamName)});`)
 
+for (const student of demoStudents) {
+  const absentDays = demoAbsenceDays[student.email] ?? []
+  for (const [dayIndex, attendanceDate] of demoAttendanceDays.entries()) {
+    const status = absentDays.includes(dayIndex) ? "absent" : "present"
+    statements.push(`INSERT INTO attendance_records (
+  application_id,
+  academic_year_class_id,
+  section_id,
+  attendance_date,
+  status,
+  marked_by,
+  created_at,
+  updated_at
+)
+SELECT
+  e.application_id,
+  e.academic_year_class_id,
+  e.section_id,
+  ${sqlString(attendanceDate)},
+  ${sqlString(status)},
+  ${sqlString(demoTeacher.id)},
+  ${sqlString(now)},
+  ${sqlString(now)}
+FROM enrollments e
+JOIN users u ON u.id = e.user_id
+JOIN academic_year_classes ayc ON ayc.id = e.academic_year_class_id
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+WHERE lower(u.email) = lower(${sqlString(student.email)})
+  AND ay.label = ${sqlString(demoYear.label)}
+ON CONFLICT(application_id, attendance_date) DO UPDATE SET
+  status = excluded.status,
+  marked_by = excluded.marked_by,
+  updated_at = excluded.updated_at;`)
+  }
+}
+
+let seededMarkCount = 0
+let leftForTeacherMarkCount = 0
+for (const offering of demoOfferings) {
+  for (const exam of offering.exams) {
+    for (const [paperIndex, paper] of exam.papers.entries()) {
+      for (const student of demoStudents) {
+        if (student.className !== offering.className) continue
+        if (!student.subjects.includes(paper.subjectCode)) continue
+        if (paper.stream && student.streamName !== paper.stream) continue
+        if (
+          paper.subjectCode === demoTeacher.assignment.subjectCode &&
+          student.className === demoTeacher.assignment.className &&
+          student.sectionName === demoTeacher.assignment.sectionName
+        ) {
+          leftForTeacherMarkCount += 1
+          continue
+        }
+        const score = demoScoreFor(student, paperIndex, paper.maxMarks)
+        statements.push(`INSERT INTO marks (
+  paper_id,
+  application_id,
+  academic_year_class_id,
+  subject_id,
+  score,
+  is_absent,
+  entered_by,
+  updated_by,
+  created_at,
+  updated_at
+)
+SELECT
+  p.id,
+  e.application_id,
+  p.academic_year_class_id,
+  p.subject_id,
+  ${score},
+  0,
+  ${sqlString(demoTeacher.id)},
+  ${sqlString(demoTeacher.id)},
+  ${sqlString(now)},
+  ${sqlString(now)}
+FROM papers p
+JOIN exams ex ON ex.id = p.exam_id
+JOIN academic_year_classes ayc ON ayc.id = p.academic_year_class_id
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN subjects subj ON subj.id = p.subject_id
+JOIN enrollments e ON e.academic_year_class_id = p.academic_year_class_id
+JOIN users u ON u.id = e.user_id
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(offering.className)})
+  AND ex.semester = ${exam.semester}
+  AND subj.code = ${sqlString(paper.subjectCode)}
+  AND lower(u.email) = lower(${sqlString(student.email)})
+ON CONFLICT(paper_id, application_id) DO UPDATE SET
+  score = excluded.score,
+  is_absent = excluded.is_absent,
+  updated_by = excluded.updated_by,
+  updated_at = excluded.updated_at;`)
+        seededMarkCount += 1
+      }
+    }
+  }
+}
+
+for (const notice of demoNotices) {
+  const from = ["academic_years ay"]
+  const where = [
+    `ay.label = ${sqlString(demoYear.label)}`,
+    "EXISTS (SELECT 1 FROM users WHERE role = 'admin')",
+    `NOT EXISTS (
+    SELECT 1
+    FROM notices existing
+    WHERE existing.academic_year_id = ay.id
+      AND existing.title = ${sqlString(notice.title)}
+  )`,
+  ]
+  let scope
+  if (notice.targetType === "school") {
+    scope = ["NULL", "NULL", "NULL", "NULL"]
+  } else {
+    from.push("JOIN academic_year_classes ayc ON ayc.academic_year_id = ay.id")
+    from.push("JOIN classes c ON c.id = ayc.class_id")
+    where.push(`lower(c.name) = lower(${sqlString(notice.className)})`)
+    if (notice.targetType === "class") {
+      scope = ["ayc.id", "NULL", "NULL", "NULL"]
+    } else if (notice.targetType === "section") {
+      from.push("JOIN sections sec ON sec.academic_year_class_id = ayc.id")
+      where.push(`lower(sec.name) = lower(${sqlString(notice.sectionName)})`)
+      scope = ["ayc.id", "sec.id", "NULL", "NULL"]
+    } else if (notice.targetType === "stream") {
+      from.push("JOIN streams st ON st.academic_year_class_id = ayc.id")
+      where.push(`lower(st.name) = lower(${sqlString(notice.streamName)})`)
+      scope = ["ayc.id", "NULL", "st.id", "NULL"]
+    } else if (notice.targetType === "subject") {
+      from.push("JOIN subjects subj ON subj.academic_year_class_id = ayc.id")
+      where.push(`subj.code = ${sqlString(notice.subjectCode)}`)
+      scope = ["ayc.id", "NULL", "NULL", "subj.id"]
+    }
+  }
+
+  const selectValues = [
+    "ay.id",
+    sqlString(notice.targetType),
+    ...scope,
+    sqlString(notice.title),
+    sqlString(notice.body),
+    "(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1)",
+    sqlString(now),
+  ]
+
+  statements.push(`INSERT INTO notices (
+  academic_year_id,
+  target_type,
+  academic_year_class_id,
+  section_id,
+  stream_id,
+  subject_id,
+  title,
+  body,
+  created_by,
+  created_at
+)
+SELECT
+  ${selectValues.join(",\n  ")}
+FROM ${from.join("\n")}
+WHERE ${where.join("\n  AND ")};`)
+}
+
 const sql = statements.join("\n\n") + "\n"
 const tempFile = path.join(
   os.tmpdir(),
@@ -787,7 +1061,7 @@ const examSummary = demoOfferings.flatMap((offering) =>
 )
 
 console.log("")
-console.log("Demo academic and exam setup data ready (local D1 only):")
+console.log("Demo academic, attendance, marks and notice data ready (local D1 only):")
 console.log(`  Academic year: ${demoYear.label}`)
 console.log(
   `  Classes:       ${demoClasses.map((item) => item.name).join(listSeparator)}`
@@ -795,10 +1069,19 @@ console.log(
 console.log(`  Exams:         ${examSummary.join("; ")}`)
 console.log("  Sections:      Class 11 A/B, Class 12 A")
 console.log(
+  `  Attendance:    ${demoAttendanceDays.length} recent school days x ${demoStudents.length} students (today left unmarked)`
+)
+console.log(
+  `  Marks:         ${seededMarkCount} seeded; ${leftForTeacherMarkCount} Physics Section A entries left for the teacher`
+)
+console.log(
+  `  Notices:       ${demoNotices.length} targeted samples (requires the seeded admin account)`
+)
+console.log(
   `  Teacher login: ${demoTeacher.email} / ${demoTeacher.password} (Physics, Class 11 Section A)`
 )
 console.log(
   `  Student login: ${demoStudents.map((student) => student.email).join(", ")} / ${demoStudentPassword}`
 )
-console.log("  Open:          /admin/academic-setup/exams, /admin/marks")
-console.log("                 /teacher/marks, /student/exams")
+console.log("  Open:          /admin/academic-setup/exams, /admin/marks, /admin/results")
+console.log("                 /teacher/marks, /teacher/dashboard, /student/dashboard")

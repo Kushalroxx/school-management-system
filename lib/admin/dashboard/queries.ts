@@ -1,5 +1,6 @@
-import { desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { getDb } from "@/lib/db"
+import { getExamResultPendingSummaries } from "@/lib/services/results"
 import {
     academicYearClasses,
     academicYears,
@@ -39,6 +40,10 @@ export async function getAdminDashboardData() {
                 totalTeachers: Number(teacherCountRow?.count ?? 0),
                 activeAssignments: 0,
                 publishedNotices: 0,
+                unplacedApprovedApplications: 0,
+                examsMissingMarks: 0,
+                resultsAwaitingPublication: 0,
+                resultsNeedingRepublish: 0,
             },
             classBreakdown: [],
             recentApplications: [],
@@ -83,6 +88,10 @@ export async function getAdminDashboardData() {
                 totalTeachers: Number(teacherCountRow?.count ?? 0),
                 activeAssignments: 0,
                 publishedNotices: recentNoticeRows.length,
+                unplacedApprovedApplications: 0,
+                examsMissingMarks: 0,
+                resultsAwaitingPublication: 0,
+                resultsNeedingRepublish: 0,
             },
             classBreakdown: [],
             recentApplications: [],
@@ -101,6 +110,8 @@ export async function getAdminDashboardData() {
         noticeCountRow,
         recentApplications,
         recentNotices,
+        unplacedApprovedRows,
+        resultPendingSummaries,
     ] = await Promise.all([
         db
             .select({
@@ -176,6 +187,24 @@ export async function getAdminDashboardData() {
             .where(eq(notices.academicYearId, activeYear.id))
             .orderBy(desc(notices.createdAt))
             .limit(5),
+        db
+            .select({ id: admissionApplications.id })
+            .from(admissionApplications)
+            .leftJoin(
+                enrollments,
+                eq(enrollments.applicationId, admissionApplications.id)
+            )
+            .where(
+                and(
+                    inArray(
+                        admissionApplications.academicYearClassId,
+                        offeringIds
+                    ),
+                    eq(admissionApplications.status, "approved"),
+                    isNull(enrollments.applicationId)
+                )
+            ),
+        getExamResultPendingSummaries(),
     ])
 
     const boardRuleSet = new Set(boardRuleRows.map((r) => r.academicYearClassId))
@@ -212,6 +241,15 @@ export async function getAdminDashboardData() {
     const changesNeededApplications = applicationRows.filter(
         (a) => a.status === "changes_needed"
     ).length
+    const examsMissingMarks = resultPendingSummaries.filter(
+        (summary) => summary.missingMarks > 0
+    ).length
+    const resultsAwaitingPublication = resultPendingSummaries.filter(
+        (summary) => !summary.published
+    ).length
+    const resultsNeedingRepublish = resultPendingSummaries.filter(
+        (summary) => summary.published && summary.changedSincePublication
+    ).length
 
     return {
         activeYear,
@@ -223,6 +261,10 @@ export async function getAdminDashboardData() {
             totalTeachers: Number(teacherCountRow?.count ?? 0),
             activeAssignments: Number(assignmentCountRow[0]?.count ?? 0),
             publishedNotices: Number(noticeCountRow[0]?.count ?? 0),
+            unplacedApprovedApplications: unplacedApprovedRows.length,
+            examsMissingMarks,
+            resultsAwaitingPublication,
+            resultsNeedingRepublish,
         },
         classBreakdown,
         recentApplications,

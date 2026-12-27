@@ -38,7 +38,6 @@ export type SectionDateStatus = {
   absentCount: number
 }
 
-const db = getDb()
 
 export function getTodayIsoDate() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -47,6 +46,7 @@ export function getTodayIsoDate() {
 }
 
 export async function getActiveAttendanceAcademicYear(): Promise<ActiveAcademicYearInfo | null> {
+  const db = getDb()
   const [activeYear] = await db
     .select({
       id: academicYears.id,
@@ -64,6 +64,7 @@ export async function getActiveAttendanceAcademicYear(): Promise<ActiveAcademicY
 export async function getAttendanceSections(
   actor: AttendanceActor
 ): Promise<AttendanceSectionOption[]> {
+  const db = getDb()
   const activeYear = await getActiveAttendanceAcademicYear()
   if (!activeYear) return []
 
@@ -128,6 +129,7 @@ export async function getSectionStatusesForDate(
   sectionIds: number[],
   attendanceDate: string
 ): Promise<Record<string, SectionDateStatus>> {
+  const db = getDb()
   if (sectionIds.length === 0) return {}
 
   const [enrolledRows, markedRows] = await Promise.all([

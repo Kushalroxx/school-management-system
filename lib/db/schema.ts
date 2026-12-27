@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm"
+
+import { DEFAULT_GRADE_SCALE_JSON } from "../grading"
 import {
   check,
   foreignKey,
@@ -277,6 +279,9 @@ export const boardRules = sqliteTable(
     minimumCompulsory: integer("minimum_compulsory").notNull(),
     minimumElectives: integer("minimum_electives").notNull(),
     passPercentage: integer("pass_percentage").notNull(),
+    gradeScale: text("grade_scale")
+      .notNull()
+      .default(DEFAULT_GRADE_SCALE_JSON),
     combinationNotes: text("combination_notes").notNull().default(""),
     updatedAt: text("updated_at").notNull(),
   },
@@ -794,5 +799,83 @@ export const attendanceRecords = sqliteTable(
       table.sectionId,
       table.attendanceDate
     ),
+  ]
+)
+export const resultPublications = sqliteTable("result_publications", {
+  examId: integer("exam_id")
+    .primaryKey()
+    .references(() => exams.id, { onDelete: "restrict" }),
+  publishedBy: text("published_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  publishedAt: text("published_at").notNull(),
+  version: integer("version").notNull().default(1),
+  updatedAt: text("updated_at").notNull(),
+})
+
+export const studentResults = sqliteTable(
+  "student_results",
+  {
+    examId: integer("exam_id")
+      .notNull()
+      .references(() => resultPublications.examId, { onDelete: "cascade" }),
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id").notNull(),
+    totalScore: integer("total_score").notNull(),
+    totalMaxMarks: integer("total_max_marks").notNull(),
+    percentage: integer("percentage").notNull(),
+    grade: text("grade").notNull(),
+    passed: integer("passed", { mode: "boolean" }).notNull(),
+    subjectCount: integer("subject_count").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "student_results_pk",
+      columns: [table.examId, table.applicationId],
+    }),
+    index("student_results_application_index").on(table.applicationId),
+    foreignKey({
+      name: "student_results_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const studentResultSubjects = sqliteTable(
+  "student_result_subjects",
+  {
+    examId: integer("exam_id").notNull(),
+    applicationId: integer("application_id").notNull(),
+    paperId: integer("paper_id")
+      .notNull()
+      .references(() => papers.id, { onDelete: "restrict" }),
+    subjectId: integer("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "restrict" }),
+    maxMarks: integer("max_marks").notNull(),
+    score: integer("score"),
+    isAbsent: integer("is_absent", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    percentage: integer("percentage").notNull(),
+    grade: text("grade").notNull(),
+    passed: integer("passed", { mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "student_result_subjects_pk",
+      columns: [table.examId, table.applicationId, table.paperId],
+    }),
+    foreignKey({
+      name: "student_result_subjects_result_fk",
+      columns: [table.examId, table.applicationId],
+      foreignColumns: [studentResults.examId, studentResults.applicationId],
+    }).onDelete("cascade"),
+    index("student_result_subjects_paper_index").on(table.paperId),
   ]
 )

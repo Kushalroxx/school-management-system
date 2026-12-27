@@ -23,7 +23,6 @@ export type AttendanceTotals = {
   percentage: number
 }
 
-const db = getDb()
 
 function summarizeRecords(records: StudentAttendanceEntry[]): AttendanceTotals {
   let presentDays = 0
@@ -42,6 +41,7 @@ function summarizeRecords(records: StudentAttendanceEntry[]): AttendanceTotals {
 }
 
 export async function getStudentAttendanceData(userId: string, month: string) {
+  const db = getDb()
   const today = getTodayIsoDate()
   const activeYear = await getActiveAttendanceAcademicYear()
 

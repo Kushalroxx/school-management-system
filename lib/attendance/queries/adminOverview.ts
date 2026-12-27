@@ -58,12 +58,12 @@ export type AdminWatchlistRow = {
   percentage: number
 }
 
-const db = getDb()
 
 export async function getAdminAttendanceOverview(
   actor: AttendanceActor,
   attendanceDate: string
 ) {
+  const db = getDb()
   if (actor.role !== "admin") {
     throw new Error("Forbidden")
   }

@@ -185,6 +185,7 @@ export async function getStudentNotices(
       )!,
       and(
         eq(notices.targetType, "section"),
+        eq(notices.academicYearClassId, enrollment.academicYearClassId),
         eq(notices.sectionId, enrollment.sectionId)
       )!
     )
@@ -193,6 +194,7 @@ export async function getStudentNotices(
       conditions.push(
         and(
           eq(notices.targetType, "stream"),
+          eq(notices.academicYearClassId, enrollment.academicYearClassId),
           eq(notices.streamId, enrollment.streamId)
         )!
       )
@@ -208,6 +210,7 @@ export async function getStudentNotices(
       conditions.push(
         and(
           eq(notices.targetType, "subject"),
+          eq(notices.academicYearClassId, enrollment.academicYearClassId),
           inArray(notices.subjectId, subjectIds)
         )!
       )

@@ -28,6 +28,7 @@ export const paperSchema = z
 export type ExamActionState = {
   message: string
   success: boolean
+  warning?: string
 }
 
 export const emptyExamActionState: ExamActionState = {

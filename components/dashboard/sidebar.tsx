@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileCheck2,
+  GraduationCap,
   LayoutDashboard,
   Megaphone,
   Users,
@@ -37,6 +38,7 @@ const adminLinks = [
   },
   { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/marks", label: "Marks", icon: ClipboardCheck },
+  { href: "/admin/results", label: "Results", icon: GraduationCap },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
 ]
 
@@ -45,6 +47,7 @@ const studentLinks = [
   { href: "/student/admissions", label: "Admissions", icon: FileCheck2 },
   { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
+  { href: "/student/results", label: "Results", icon: GraduationCap },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
 ]
 
@@ -64,7 +67,7 @@ export function Sidebar({ role }: { role: UserRole }) {
         : teacherLinks
 
   return (
-    <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
+    <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0 print:hidden">
       <Link className="text-lg font-semibold text-foreground" href="/dashboard">
         School Manager
       </Link>

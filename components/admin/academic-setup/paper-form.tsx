@@ -139,6 +139,11 @@ export function PaperForm({
         </label>
       </div>
       <ActionFeedback state={state} />
+      {state.warning ? (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          {state.warning}
+        </p>
+      ) : null}
       <Button
         disabled={pending || !selectedExam || examSubjects.length === 0}
         type="submit"

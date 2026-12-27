@@ -11,6 +11,7 @@ import {
   streams,
   subjects,
 } from "@/lib/db/schema"
+import { normalizeGradeScale } from "@/lib/grading"
 import { isDatabaseConstraintError } from "@/lib/services/academic"
 import {
   boardRuleSchema,
@@ -99,6 +100,16 @@ export async function saveBoardRuleAction(
 ): Promise<AcademicActionState> {
   await assertAdmin()
 
+  const gradeLabels = formData.getAll("gradeLabel")
+  const gradeMinPercentages = formData.getAll("gradeMinPercentage")
+  const gradeScale = gradeLabels.map((label, index) => ({
+    grade: typeof label === "string" ? label : "",
+    minPercentage:
+      typeof gradeMinPercentages[index] === "string"
+        ? gradeMinPercentages[index]
+        : "",
+  }))
+
   const parsed = boardRuleSchema.safeParse({
     academicYearClassId: formData.get("academicYearClassId"),
     boardName: formData.get("boardName"),
@@ -107,6 +118,7 @@ export async function saveBoardRuleAction(
     minimumCompulsory: formData.get("minimumCompulsory"),
     minimumElectives: formData.get("minimumElectives"),
     passPercentage: formData.get("passPercentage"),
+    gradeScale,
     combinationNotes: formData.get("combinationNotes") ?? "",
   })
   if (!parsed.success) {
@@ -130,21 +142,34 @@ export async function saveBoardRuleAction(
     }
   }
 
-  const { academicYearClassId, ...rule } = parsed.data
+  const { academicYearClassId, gradeScale: parsedGradeScale, ...rule } =
+    parsed.data
   const now = new Date().toISOString()
+  const values = {
+    academicYearClassId,
+    ...rule,
+    gradeScale: JSON.stringify(normalizeGradeScale(parsedGradeScale)),
+    updatedAt: now,
+  }
   await db
     .insert(boardRules)
-    .values({ academicYearClassId, ...rule, updatedAt: now })
+    .values(values)
     .onConflictDoUpdate({
       target: [boardRules.academicYearClassId],
-      set: { ...rule, updatedAt: now },
+      set: {
+        ...rule,
+        gradeScale: values.gradeScale,
+        updatedAt: now,
+      },
     })
 
   revalidatePath("/admin/academic-setup")
   revalidatePath("/admin/academic-setup/board-rules")
   revalidatePath("/admin/academic-setup/fees")
+  revalidatePath("/admin/results")
+  revalidatePath("/student/results")
   return {
-    message: "Board settings saved. Combination notes are reference-only.",
+    message: "Board settings and grade scale saved.",
     success: true,
   }
 }

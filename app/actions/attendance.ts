@@ -17,13 +17,13 @@ export type AttendanceActionResult =
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const auth = getAuth()
-const db = getDb()
 
 export async function saveDailyAttendanceAction(input: {
   sectionId: number
   attendanceDate: string
   absentApplicationIds: number[]
 }): Promise<AttendanceActionResult> {
+  const db = getDb()
   const session = await auth.api.getSession({ headers: await headers() })
   if (
     !session ||

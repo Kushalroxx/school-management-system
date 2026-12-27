@@ -347,6 +347,116 @@ export const feeStructures = sqliteTable(
   ]
 )
 
+export const feeDues = sqliteTable(
+  "fee_dues",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    applicationId: integer("application_id")
+      .notNull()
+      .references(() => enrollments.applicationId, { onDelete: "restrict" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    semester: integer("semester").notNull(),
+    totalPaise: integer("total_paise").notNull(),
+    paidPaise: integer("paid_paise").notNull().default(0),
+    status: text("status", {
+      enum: ["unpaid", "partly_paid", "paid"],
+    })
+      .notNull()
+      .default("unpaid"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "fee_dues_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    uniqueIndex("fee_dues_student_semester_unique").on(
+      table.applicationId,
+      table.semester
+    ),
+    index("fee_dues_user_index").on(table.userId),
+    index("fee_dues_status_index").on(table.status),
+    check("fee_dues_semester_range", sql`${table.semester} BETWEEN 1 AND 12`),
+    check("fee_dues_amounts_valid", sql`${table.totalPaise} >= 0 AND ${table.paidPaise} >= 0 AND ${table.paidPaise} <= ${table.totalPaise}`),
+  ]
+)
+
+export const feeDueItems = sqliteTable(
+  "fee_due_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    feeDueId: integer("fee_due_id")
+      .notNull()
+      .references(() => feeDues.id, { onDelete: "cascade" }),
+    feeStructureId: integer("fee_structure_id").references(
+      () => feeStructures.id,
+      { onDelete: "set null" }
+    ),
+    description: text("description").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+  },
+  (table) => [
+    index("fee_due_items_due_index").on(table.feeDueId),
+    check("fee_due_items_amount_nonnegative", sql`${table.amountPaise} >= 0`),
+  ]
+)
+
+export const feePayments = sqliteTable(
+  "fee_payments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    feeDueId: integer("fee_due_id")
+      .notNull()
+      .references(() => feeDues.id, { onDelete: "restrict" }),
+    amountPaise: integer("amount_paise").notNull(),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    recordedAt: text("recorded_at").notNull(),
+  },
+  (table) => [
+    index("fee_payments_due_index").on(table.feeDueId),
+    index("fee_payments_recorded_index").on(table.recordedAt),
+    check("fee_payments_amount_positive", sql`${table.amountPaise} > 0`),
+  ]
+)
+
+export const feeReceipts = sqliteTable(
+  "fee_receipts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    paymentId: integer("payment_id")
+      .notNull()
+      .references(() => feePayments.id, { onDelete: "restrict" }),
+    receiptNumber: text("receipt_number").notNull(),
+    studentName: text("student_name").notNull(),
+    studentNumber: text("student_number").notNull(),
+    className: text("class_name").notNull(),
+    sectionName: text("section_name").notNull(),
+    semester: integer("semester").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    balancePaise: integer("balance_paise").notNull(),
+    issuedAt: text("issued_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("fee_receipts_payment_unique").on(table.paymentId),
+    uniqueIndex("fee_receipts_number_unique").on(table.receiptNumber),
+  ]
+)
+
 export const teacherAssignments = sqliteTable(
   "teacher_assignments",
   {

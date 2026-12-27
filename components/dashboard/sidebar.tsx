@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  CircleDollarSign,
   FileCheck2,
   GraduationCap,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import type { UserRole } from "@/lib/auth/permissions"
 const adminLinks = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/admissions", label: "Admissions", icon: FileCheck2 },
+  { href: "/admin/fees", label: "Fees & receipts", icon: CircleDollarSign },
   {
     href: "/admin/academic-setup",
     label: "Academic setup",
@@ -46,6 +48,7 @@ const studentLinks = [
   { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/student/admissions", label: "Admissions", icon: FileCheck2 },
   { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
+  { href: "/student/fees", label: "Fees & receipts", icon: CircleDollarSign },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
   { href: "/student/results", label: "Results", icon: GraduationCap },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
@@ -87,11 +90,10 @@ export function Sidebar({ role }: { role: UserRole }) {
             <Link
               key={href}
               href={href}
-              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                isActive
+              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
+                }`}
             >
               <Icon aria-hidden="true" className="size-4" />
               {label}

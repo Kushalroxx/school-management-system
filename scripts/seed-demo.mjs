@@ -618,6 +618,92 @@ LIMIT 1;`)
   }
 }
 
+for (const offering of demoOfferings) {
+  const baseFeePaise = offering.className === "Class 11" ? 150_000 : 180_000
+
+  for (const semester of [1, 2]) {
+    statements.push(`INSERT OR IGNORE INTO fee_structures (
+  academic_year_class_id,
+  semester,
+  stream_id,
+  subject_id,
+  amount_paise,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${semester},
+  NULL,
+  NULL,
+  ${baseFeePaise},
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(offering.className)});`)
+
+    for (const streamName of offering.streams) {
+      statements.push(`INSERT OR IGNORE INTO fee_structures (
+  academic_year_class_id,
+  semester,
+  stream_id,
+  subject_id,
+  amount_paise,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${semester},
+  st.id,
+  NULL,
+  30000,
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN streams st ON st.academic_year_class_id = ayc.id
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(offering.className)})
+  AND lower(st.name) = lower(${sqlString(streamName)});`)
+    }
+
+    for (const subject of offering.subjects) {
+      const subjectStreamJoin = subject.stream
+        ? "JOIN streams st ON st.id = subj.stream_id"
+        : ""
+      const subjectStreamCondition = subject.stream
+        ? `AND lower(st.name) = lower(${sqlString(subject.stream)})`
+        : "AND subj.stream_id IS NULL"
+
+      statements.push(`INSERT OR IGNORE INTO fee_structures (
+  academic_year_class_id,
+  semester,
+  stream_id,
+  subject_id,
+  amount_paise,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${semester},
+  NULL,
+  subj.id,
+  5000,
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+JOIN subjects subj ON subj.academic_year_class_id = ayc.id
+${subjectStreamJoin}
+WHERE ay.label = ${sqlString(demoYear.label)}
+  AND lower(c.name) = lower(${sqlString(offering.className)})
+  AND subj.code = ${sqlString(subject.code)}
+  ${subjectStreamCondition};`)
+    }
+  }
+}
+
 const demoUsers = [
   { ...demoTeacher, role: "teacher" },
   ...demoStudents.map((student) => ({ ...student, role: "student" })),

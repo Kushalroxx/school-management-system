@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -25,7 +25,6 @@
   "dependencies": {
     "@base-ui/react": "^1.10.0",
     "@better-auth/drizzle-adapter": "^1.7.32",
-    "@opennextjs/cloudflare": "^1.21.2",
     "@uploadthing/react": "^7.3.3",
     "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
@@ -42,6 +41,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

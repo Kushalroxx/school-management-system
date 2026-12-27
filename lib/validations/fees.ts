@@ -1,6 +1,12 @@
 import { z } from "zod"
 
+import { inrAmountToPaiseSchema } from "@/lib/validations/money"
+
 const positiveId = z.coerce.number().int().positive()
+const positiveInrAmountToPaiseSchema = inrAmountToPaiseSchema.refine(
+  (amountPaise) => amountPaise > 0,
+  "Amount must be greater than zero."
+)
 
 export const createDuesSchema = z.object({
   applicationId: z.preprocess(
@@ -8,22 +14,15 @@ export const createDuesSchema = z.object({
     positiveId.optional()
   ),
   semester: z.coerce.number().int().min(1).max(12),
+  amountPerStudent: z.preprocess(
+    (value) => (value === "" || value === null ? undefined : value),
+    positiveInrAmountToPaiseSchema.optional()
+  ),
 })
 
 export const recordPaymentSchema = z.object({
   feeDueId: positiveId,
-  amount: z
-    .string()
-    .trim()
-    .regex(
-      /^\d{1,8}(?:\.\d{1,2})?$/,
-      "Enter an amount with up to two decimals."
-    )
-    .transform((amount) => Math.round(Number(amount) * 100))
-    .refine(
-      (amountPaise) => amountPaise > 0,
-      "Payment must be greater than zero."
-    ),
+  amount: positiveInrAmountToPaiseSchema,
 })
 
 export type FeeActionState = {

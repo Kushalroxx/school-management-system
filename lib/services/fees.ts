@@ -237,8 +237,8 @@ type FeeStudent = {
   streamId: number | null
 }
 
-type CalculatedFeeItem = {
-  feeStructureId: number
+export type CalculatedFeeItem = {
+  feeStructureId: number | null
   description: string
   amountPaise: number
 }

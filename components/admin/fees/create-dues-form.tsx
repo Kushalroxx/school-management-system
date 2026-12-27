@@ -75,10 +75,23 @@ export function CreateDuesForm({ students }: { students: StudentOption[] }) {
           onChange={(event) => setSemester(event.currentTarget.value)}
         />
       </label>
+      <label className="block space-y-1.5 text-sm font-medium">
+        How much every student should pay
+        <input
+          className="h-10 w-full rounded-lg border bg-background px-3 font-normal"
+          inputMode="decimal"
+          name="amountPerStudent"
+          placeholder="Leave blank to use configured fees"
+          type="text"
+        />
+      </label>
       <p className="text-xs text-muted-foreground">
-        Dues include all configured class, stream, and selected-subject fees for
-        the semester. Semester {maxSemester} is the maximum allowed for this
-        selection.
+        Entering an amount sets the same total due for each selected student.
+        Leave it blank to calculate each due from class, stream, and
+        selected-subject fees.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Semester {maxSemester} is the maximum allowed for this selection.
       </p>
       <ActionFeedback
         state={{

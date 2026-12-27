@@ -18,6 +18,7 @@ import {
   users,
 } from "@/lib/db/schema"
 import {
+  type CalculatedFeeItem,
   calculateDueItemsForStudents,
   getFeeManagementData,
 } from "@/lib/services/fees"
@@ -40,6 +41,7 @@ export async function createSemesterDuesAction(
   const parsed = createDuesSchema.safeParse({
     applicationId: formData.get("applicationId"),
     semester: formData.get("semester"),
+    amountPerStudent: formData.get("amountPerStudent"),
   })
   if (!parsed.success) {
     return failure(
@@ -98,13 +100,25 @@ export async function createSemesterDuesAction(
     return failure("Semester dues already exist for every selected student.")
   }
 
-  const itemsByApplication = await calculateDueItemsForStudents(
-    studentsToCreate,
-    parsed.data.semester
-  )
+  const itemsByApplication =
+    parsed.data.amountPerStudent === undefined
+      ? await calculateDueItemsForStudents(
+          studentsToCreate,
+          parsed.data.semester
+        )
+      : new Map<number, CalculatedFeeItem[]>()
   const preparedDues = studentsToCreate.map((student) => ({
     student,
-    items: itemsByApplication.get(student.applicationId) ?? [],
+    items:
+      parsed.data.amountPerStudent === undefined
+        ? (itemsByApplication.get(student.applicationId) ?? [])
+        : [
+            {
+              feeStructureId: null,
+              description: "Admin-set semester due",
+              amountPaise: parsed.data.amountPerStudent,
+            },
+          ],
   }))
   const studentsMissingFees = preparedDues.filter(
     ({ items }) => items.length === 0

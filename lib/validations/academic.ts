@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { inrAmountToPaiseSchema } from "@/lib/validations/money"
+
 const positiveId = z.coerce.number().int().positive()
 const optionalId = z.preprocess(
   (value) => (value === "" || value === null ? undefined : value),
@@ -124,14 +126,7 @@ export const feeStructureSchema = z
     semester: z.coerce.number().int().min(1).max(12),
     streamId: optionalId,
     subjectId: optionalId,
-    amount: z
-      .string()
-      .trim()
-      .regex(
-        /^\d{1,8}(?:\.\d{1,2})?$/,
-        "Enter an amount with up to two decimals."
-      )
-      .transform((amount) => Math.round(Number(amount) * 100)),
+    amount: inrAmountToPaiseSchema,
   })
   .refine((fee) => !(fee.streamId && fee.subjectId), {
     message: "Choose either a stream fee or a subject fee, not both.",

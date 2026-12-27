@@ -21,7 +21,7 @@ export default async function AdminFeesPage() {
         </p>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(18rem,0.35fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-2">
         <aside className="h-fit rounded-xl border bg-card p-5">
           <h2 className="mb-4 text-lg font-semibold">Create semester dues</h2>
           {data.activeYear ? (
@@ -33,134 +33,145 @@ export default async function AdminFeesPage() {
           )}
         </aside>
 
-        <div className="space-y-4">
-          {data.dues.map((due) => {
-            const balancePaise = due.totalPaise - due.paidPaise
-            return (
-              <article className="rounded-xl border bg-card p-5" key={due.id}>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <h2 className="font-semibold">
-                      {due.studentName} — {due.studentNumber}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      {due.className} {due.sectionName} · Semester{" "}
-                      {due.semester}
-                    </p>
-                  </div>
-                  <span
+        <aside className="h-fit rounded-xl border bg-card p-5">
+          <h2 className="mb-2 text-lg font-semibold">
+            Record individual student payment
+          </h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Choose a student&apos;s semester due and enter the amount received.
+          </p>
+          <RecordPaymentForm
+            dues={data.dues.map((due) => ({
+              id: due.id,
+              studentName: due.studentName,
+              studentNumber: due.studentNumber,
+              semester: due.semester,
+              balancePaise: due.totalPaise - due.paidPaise,
+            }))}
+          />
+        </aside>
+      </div>
+
+      <div className="space-y-4">
+        {data.dues.map((due) => {
+          const balancePaise = due.totalPaise - due.paidPaise
+          return (
+            <article className="rounded-xl border bg-card p-5" key={due.id}>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="font-semibold">
+                    {due.studentName} — {due.studentNumber}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {due.className} {due.sectionName} · Semester {due.semester}
+                  </p>
+                </div>
+                <span
+                  className={
+                    due.status === "paid"
+                      ? "rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
+                      : due.status === "partly_paid"
+                        ? "rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium"
+                        : "rounded-full bg-destructive/10 px-3 py-1 text-xs font-medium text-destructive"
+                  }
+                >
+                  {due.status === "paid"
+                    ? "Paid"
+                    : due.status === "partly_paid"
+                      ? "Partly paid"
+                      : "Unpaid"}
+                </span>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <p className="text-sm">
+                  Amount due{" "}
+                  <strong className="block text-base">
+                    {inr.format(due.totalPaise / 100)}
+                  </strong>
+                </p>
+                <p className="text-sm">
+                  Paid so far{" "}
+                  <strong className="block text-base">
+                    {inr.format(due.paidPaise / 100)}
+                  </strong>
+                </p>
+                <p className="text-sm">
+                  Dues{" "}
+                  <strong
                     className={
-                      due.status === "paid"
-                        ? "rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
-                        : due.status === "partly_paid"
-                          ? "rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium"
-                          : "rounded-full bg-destructive/10 px-3 py-1 text-xs font-medium text-destructive"
+                      balancePaise > 0
+                        ? "block text-base text-destructive"
+                        : "block text-base text-primary"
                     }
                   >
-                    {due.status === "paid"
-                      ? "Paid"
-                      : due.status === "partly_paid"
-                        ? "Partly paid"
-                        : "Unpaid"}
-                  </span>
-                </div>
+                    {inr.format(balancePaise / 100)}
+                  </strong>
+                </p>
+              </div>
 
-                <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                  <p className="text-sm">
-                    Total{" "}
-                    <strong className="block text-base">
-                      {inr.format(due.totalPaise / 100)}
-                    </strong>
-                  </p>
-                  <p className="text-sm">
-                    Paid{" "}
-                    <strong className="block text-base">
-                      {inr.format(due.paidPaise / 100)}
-                    </strong>
-                  </p>
-                  <p className="text-sm">
-                    Balance{" "}
-                    <strong
-                      className={
-                        balancePaise > 0
-                          ? "block text-base text-destructive"
-                          : "block text-base text-primary"
-                      }
+              <div className="mt-5">
+                <h3 className="text-sm font-medium">Fee items</h3>
+                <ul className="mt-2 divide-y text-sm">
+                  {due.items.map((item, index) => (
+                    <li
+                      className="flex justify-between gap-3 py-2"
+                      key={`${item.description}-${index}`}
                     >
-                      {inr.format(balancePaise / 100)}
-                    </strong>
+                      <span>{item.description}</span>
+                      <strong>{inr.format(item.amountPaise / 100)}</strong>
+                    </li>
+                  ))}
+                </ul>
+                {due.items.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No fee items configured.
                   </p>
-                </div>
-
-                <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(14rem,0.4fr)]">
-                  <div>
-                    <h3 className="text-sm font-medium">Fee items</h3>
-                    <ul className="mt-2 divide-y text-sm">
-                      {due.items.map((item, index) => (
-                        <li
-                          className="flex justify-between gap-3 py-2"
-                          key={`${item.description}-${index}`}
-                        >
-                          <span>{item.description}</span>
-                          <strong>{inr.format(item.amountPaise / 100)}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                    {due.items.length === 0 ? (
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        No fee items configured.
-                      </p>
-                    ) : null}
-                  </div>
-                  <RecordPaymentForm
-                    balancePaise={balancePaise}
-                    feeDueId={due.id}
-                  />
-                </div>
-
-                {due.payments.length > 0 ? (
-                  <div className="mt-5">
-                    <h3 className="text-sm font-medium">Receipts</h3>
-                    <ul className="mt-2 flex flex-wrap gap-2">
-                      {due.payments.map((payment) => (
-                        <li
-                          className="rounded-lg border px-3 py-2 text-xs"
-                          key={payment.id}
-                        >
-                          <span className="font-medium">
-                            {payment.receiptNumber ?? "Receipt pending"}
-                          </span>
-                          {" · "}
-                          {inr.format(payment.amountPaise / 100)}
-                          {payment.receiptId ? (
-                            <>
-                              {" · "}
-                              <a
-                                className="text-primary underline-offset-4 hover:underline"
-                                href={`/admin/fees/receipts/${payment.receiptId}`}
-                              >
-                                Print
-                              </a>
-                            </>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
                 ) : null}
-              </article>
-            )
-          })}
-          {data.dues.length === 0 ? (
-            <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-              {!data.activeYear
-                ? "Activate an academic year before creating semester dues."
-                : data.students.length === 0
-                  ? "No placed students exist for the active academic year."
-                  : "No semester dues have been created. Configure the applicable class, stream, and selected-subject fees before generating them."}
-            </p>
-          ) : null}
-        </div>
+              </div>
+
+              {due.payments.length > 0 ? (
+                <div className="mt-5">
+                  <h3 className="text-sm font-medium">Receipts</h3>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {due.payments.map((payment) => (
+                      <li
+                        className="rounded-lg border px-3 py-2 text-xs"
+                        key={payment.id}
+                      >
+                        <span className="font-medium">
+                          {payment.receiptNumber ?? "Receipt pending"}
+                        </span>
+                        {" · "}
+                        {inr.format(payment.amountPaise / 100)}
+                        {payment.receiptId ? (
+                          <>
+                            {" · "}
+                            <a
+                              className="text-primary underline-offset-4 hover:underline"
+                              href={`/admin/fees/receipts/${payment.receiptId}`}
+                            >
+                              Print
+                            </a>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </article>
+          )
+        })}
+        {data.dues.length === 0 ? (
+          <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+            {!data.activeYear
+              ? "Activate an academic year before creating semester dues."
+              : data.students.length === 0
+                ? "No placed students exist for the active academic year."
+                : "No semester dues have been created. Configure the applicable class, stream, and selected-subject fees before generating them."}
+          </p>
+        ) : null}
       </div>
     </section>
   )

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   BookOpenCheck,
+  CalendarCheck,
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
@@ -34,6 +35,7 @@ const adminLinks = [
     label: "Exams",
     icon: ClipboardList,
   },
+  { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/marks", label: "Marks", icon: ClipboardCheck },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
 ]
@@ -41,12 +43,14 @@ const adminLinks = [
 const studentLinks = [
   { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/student/admissions", label: "Admissions", icon: FileCheck2 },
+  { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
 ]
 
 const teacherLinks = [
   { href: "/teacher/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/teacher/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/teacher/marks", label: "Marks", icon: ClipboardCheck },
 ]
 

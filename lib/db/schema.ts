@@ -753,3 +753,46 @@ export const marks = sqliteTable(
     ),
   ]
 )
+
+export const attendanceRecords = sqliteTable(
+  "attendance_records",
+  {
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    sectionId: integer("section_id").notNull(),
+    attendanceDate: text("attendance_date").notNull(), // YYYY-MM-DD
+    status: text("status", { enum: ["present", "absent"] })
+      .notNull()
+      .default("present"),
+    markedBy: text("marked_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "attendance_enrollment_date_pk",
+      columns: [table.applicationId, table.attendanceDate],
+    }),
+    foreignKey({
+      name: "attendance_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "attendance_section_offering_fk",
+      columns: [table.sectionId, table.academicYearClassId],
+      foreignColumns: [sections.id, sections.academicYearClassId],
+    }).onDelete("restrict"),
+    index("attendance_section_date_index").on(
+      table.sectionId,
+      table.attendanceDate
+    ),
+  ]
+)

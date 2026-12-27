@@ -47,10 +47,15 @@ export default async function StudentResultsPage() {
               key={result.examId}
             >
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold">
-                  {result.className} — {result.yearLabel} · Semester{" "}
-                  {result.semester}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold">
+                    {result.className} — {result.yearLabel} · Semester{" "}
+                    {result.semester}
+                  </h2>
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                    Published
+                  </span>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {result.boardName} · Section {result.sectionName} · Roll{" "}
                   {result.rollNumber}

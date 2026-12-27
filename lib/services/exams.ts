@@ -12,6 +12,7 @@ import {
   enrollments,
   exams,
   papers,
+  resultPublications,
   sections,
   streams,
   subjects,
@@ -32,6 +33,8 @@ export async function getExams() {
       yearLabel: academicYears.label,
       yearStartDate: academicYears.startDate,
       yearEndDate: academicYears.endDate,
+      publishedAt: resultPublications.publishedAt,
+      publicationVersion: resultPublications.version,
     })
     .from(exams)
     .innerJoin(
@@ -47,6 +50,7 @@ export async function getExams() {
       boardRules,
       eq(exams.academicYearClassId, boardRules.academicYearClassId)
     )
+    .leftJoin(resultPublications, eq(resultPublications.examId, exams.id))
     .orderBy(
       desc(academicYears.startDate),
       asc(classes.sortOrder),

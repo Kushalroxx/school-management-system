@@ -112,10 +112,24 @@ export default async function ExamsPage() {
                       {exam.boardName} · Semester {exam.semester}
                     </p>
                   </div>
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
-                    {examPapers.length}{" "}
-                    {examPapers.length === 1 ? "paper" : "papers"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {exam.publishedAt ? (
+                      <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                        Results published
+                        {exam.publicationVersion
+                          ? ` · v${exam.publicationVersion}`
+                          : ""}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+                        Results not published
+                      </span>
+                    )}
+                    <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                      {examPapers.length}{" "}
+                      {examPapers.length === 1 ? "paper" : "papers"}
+                    </span>
+                  </div>
                 </header>
                 {examPapers.length === 0 ? (
                   <p className="mt-4 text-sm text-muted-foreground">

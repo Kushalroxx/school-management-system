@@ -178,10 +178,27 @@ export default async function AdminResultsPage({
               <div className="rounded-xl border bg-card p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1">
-                    <h2 className="text-lg font-semibold">
-                      {workspace.exam.className} — {workspace.exam.yearLabel} ·
-                      Semester {workspace.exam.semester}
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-semibold">
+                        {workspace.exam.className} — {workspace.exam.yearLabel} ·
+                        Semester {workspace.exam.semester}
+                      </h2>
+                      {workspace.publication ? (
+                        workspace.changedSincePublication ? (
+                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                            Needs republish
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                            Published · v{workspace.publication.version}
+                          </span>
+                        )
+                      ) : (
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                          Not published
+                        </span>
+                      )}
+                    </div>
                     {workspace.publication ? (
                       <p className="text-sm text-muted-foreground">
                         Version {workspace.publication.version} published by{" "}
@@ -271,12 +288,34 @@ export default async function AdminResultsPage({
               ) : null}
 
               <div className="overflow-x-auto rounded-xl border bg-card p-5">
-                <h2 className="text-lg font-semibold">Computed results</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold">Computed results</h2>
+                  {workspace.publication ? (
+                    workspace.changedSincePublication ? (
+                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        Published v{workspace.publication.version} outdated
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                        Published · v{workspace.publication.version}
+                      </span>
+                    )
+                  ) : (
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      Not published
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {workspace.previews.length} student
                   {workspace.previews.length === 1 ? "" : "s"} with complete
                   marks. Pass requires at least {workspace.exam.passPercentage}%
                   in each subject and overall.
+                  {workspace.publication
+                    ? workspace.changedSincePublication
+                      ? " These values differ from the published snapshot until you publish again."
+                      : " Students currently see this published result."
+                    : " Students cannot see these results until published."}
                 </p>
                 {workspace.previews.length === 0 ? (
                   <p className="mt-4 rounded-lg border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">

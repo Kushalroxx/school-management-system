@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { saveDailyAttendanceAction } from "@/app/actions/attendance"
+import { formatSavedTime } from "@/lib/attendance/format"
 import type { DailyStudentRow } from "@/lib/attendance/queries/summaries"
 
 type StatusFilter = "all" | "present" | "absent"
@@ -34,16 +35,6 @@ function setsEqual(a: Set<number>, b: Set<number>) {
     if (!b.has(id)) return false
   }
   return true
-}
-
-function formatSavedTime(iso: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(iso))
 }
 
 function formatDisplayDate(dateStr: string) {

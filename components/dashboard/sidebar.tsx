@@ -6,12 +6,13 @@ import {
   BookOpenCheck,
   CalendarCheck,
   CalendarDays,
+  CircleDollarSign,
   ClipboardCheck,
   ClipboardList,
-  CircleDollarSign,
   FileCheck2,
   GraduationCap,
   History,
+  IdCard,
   LayoutDashboard,
   Megaphone,
   RefreshCw,
@@ -40,6 +41,7 @@ const adminLinks = [
     label: "Exams",
     icon: ClipboardList,
   },
+  { href: "/admin/admit-cards", label: "Admit cards", icon: IdCard },
   { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/marks", label: "Marks", icon: ClipboardCheck },
   { href: "/admin/results", label: "Results", icon: GraduationCap },
@@ -53,6 +55,7 @@ const studentLinks = [
   { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/student/fees", label: "Fees & receipts", icon: CircleDollarSign },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
+  { href: "/student/admit-cards", label: "Admit cards", icon: IdCard },
   { href: "/student/results", label: "Results", icon: GraduationCap },
   { href: "/student/progression", label: "Progression", icon: History },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
@@ -73,8 +76,12 @@ export function Sidebar({ role }: { role: UserRole }) {
         ? studentLinks
         : teacherLinks
 
+  const activeHref = links
+    .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
+
   return (
-    <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0 print:hidden">
+    <aside className="border-b bg-card p-4 lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 print:hidden">
       <Link className="text-lg font-semibold text-foreground" href="/dashboard">
         School Manager
       </Link>
@@ -83,21 +90,18 @@ export function Sidebar({ role }: { role: UserRole }) {
         className="mt-4 flex gap-1.5 overflow-x-auto pb-1 lg:mt-6 lg:flex-col lg:pb-0"
       >
         {links.map(({ href, label, icon: Icon }) => {
-          const activeHref = links
-            .filter(
-              ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
-            )
-            .sort((a, b) => b.href.length - a.href.length)[0]?.href
           const isActive = href === activeHref
 
           return (
             <Link
               key={href}
               href={href}
-              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive
+              aria-current={isActive ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                isActive
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+              }`}
             >
               <Icon aria-hidden="true" className="size-4" />
               {label}

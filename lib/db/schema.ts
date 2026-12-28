@@ -1096,3 +1096,54 @@ export const studentPromotionSubjects = sqliteTable(
     index("student_promotion_subjects_subject_index").on(table.subjectId),
   ]
 )
+
+export const admitCardExceptions = sqliteTable(
+  "admit_card_exceptions",
+  {
+    examId: integer("exam_id").notNull(),
+    applicationId: integer("application_id").notNull(),
+    academicYearClassId: integer("academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    status: text("status", {
+      enum: ["pending", "approved", "rejected"],
+    })
+      .notNull()
+      .default("pending"),
+    reason: text("reason").notNull(),
+    decisionNote: text("decision_note").notNull().default(""),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    reviewedBy: text("reviewed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: text("reviewed_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "admit_card_exceptions_pk",
+      columns: [table.examId, table.applicationId],
+    }),
+    foreignKey({
+      name: "admit_card_exceptions_exam_offering_fk",
+      columns: [table.examId, table.academicYearClassId],
+      foreignColumns: [exams.id, exams.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "admit_card_exceptions_enrollment_offering_fk",
+      columns: [table.applicationId, table.academicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    index("admit_card_exceptions_status_index").on(table.status),
+    check(
+      "admit_card_exceptions_status_valid",
+      sql`${table.status} IN ('pending', 'approved', 'rejected')`
+    ),
+  ]
+)

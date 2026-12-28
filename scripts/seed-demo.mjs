@@ -1103,6 +1103,184 @@ FROM ${from.join("\n")}
 WHERE ${where.join("\n  AND ")};`)
 }
 
+const nextDemoYear = {
+  label: "2027-28",
+  startDate: "2027-04-01",
+  endDate: "2028-03-31",
+}
+
+const nextYearSubjects = [
+  { code: "ENG", name: "English Core", category: "language", stream: null },
+  { code: "PHY", name: "Physics", category: "compulsory", stream: "Science" },
+  { code: "CHEM", name: "Chemistry", category: "compulsory", stream: "Science" },
+  { code: "MATH", name: "Mathematics", category: "elective", stream: "Science" },
+  { code: "CS", name: "Computer Science", category: "elective", stream: "Science" },
+  { code: "ACC", name: "Accountancy", category: "compulsory", stream: "Commerce" },
+  { code: "BST", name: "Business Studies", category: "compulsory", stream: "Commerce" },
+  { code: "ECO", name: "Economics", category: "elective", stream: "Commerce" },
+]
+
+statements.push(`INSERT OR IGNORE INTO academic_years (
+  label,
+  start_date,
+  end_date,
+  is_active,
+  created_at,
+  updated_at
+) VALUES (
+  ${sqlString(nextDemoYear.label)},
+  ${sqlString(nextDemoYear.startDate)},
+  ${sqlString(nextDemoYear.endDate)},
+  0,
+  ${sqlString(now)},
+  ${sqlString(now)}
+);`)
+
+statements.push(`INSERT OR IGNORE INTO academic_year_classes (
+  academic_year_id,
+  class_id,
+  streams_enabled,
+  created_at
+)
+SELECT
+  ay.id,
+  c.id,
+  1,
+  ${sqlString(now)}
+FROM academic_years ay
+JOIN classes c ON lower(c.name) = lower('Class 12')
+WHERE ay.label = ${sqlString(nextDemoYear.label)};`)
+
+for (const streamName of ["Science", "Commerce"]) {
+  statements.push(`INSERT OR IGNORE INTO streams (
+  academic_year_class_id,
+  name,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${sqlString(streamName)},
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(nextDemoYear.label)}
+  AND lower(c.name) = lower('Class 12');`)
+}
+
+for (const sectionName of ["A", "B"]) {
+  statements.push(`INSERT OR IGNORE INTO sections (
+  academic_year_class_id,
+  name,
+  seat_limit,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${sqlString(sectionName)},
+  40,
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(nextDemoYear.label)}
+  AND lower(c.name) = lower('Class 12');`)
+}
+
+for (const subject of nextYearSubjects) {
+  const streamIdSql = subject.stream
+    ? `(
+    SELECT st.id
+    FROM streams st
+    WHERE st.academic_year_class_id = ayc.id
+      AND lower(st.name) = lower(${sqlString(subject.stream)})
+    LIMIT 1
+  )`
+    : "NULL"
+  statements.push(`INSERT OR IGNORE INTO subjects (
+  academic_year_class_id,
+  stream_id,
+  code,
+  name,
+  category,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${streamIdSql},
+  ${sqlString(subject.code)},
+  ${sqlString(subject.name)},
+  ${sqlString(subject.category)},
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(nextDemoYear.label)}
+  AND lower(c.name) = lower('Class 12');`)
+}
+
+statements.push(`INSERT INTO board_rules (
+  academic_year_class_id,
+  board_name,
+  semester_count,
+  minimum_languages,
+  minimum_compulsory,
+  minimum_electives,
+  pass_percentage,
+  grade_scale,
+  combination_notes,
+  updated_at
+)
+SELECT
+  ayc.id,
+  'CBSE',
+  2,
+  1,
+  2,
+  1,
+  33,
+  ${sqlString(JSON.stringify(demoGradeScale))},
+  'Demo rule for the 2027-28 Class 12 promotion target.',
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(nextDemoYear.label)}
+  AND lower(c.name) = lower('Class 12')
+ON CONFLICT(academic_year_class_id) DO UPDATE SET
+  board_name = excluded.board_name,
+  semester_count = excluded.semester_count,
+  minimum_languages = excluded.minimum_languages,
+  minimum_compulsory = excluded.minimum_compulsory,
+  minimum_electives = excluded.minimum_electives,
+  pass_percentage = excluded.pass_percentage,
+  grade_scale = excluded.grade_scale,
+  combination_notes = excluded.combination_notes,
+  updated_at = excluded.updated_at;`)
+
+for (const semester of [1, 2]) {
+  statements.push(`INSERT OR IGNORE INTO fee_structures (
+  academic_year_class_id,
+  semester,
+  stream_id,
+  subject_id,
+  amount_paise,
+  created_at
+)
+SELECT
+  ayc.id,
+  ${semester},
+  NULL,
+  NULL,
+  180000,
+  ${sqlString(now)}
+FROM academic_year_classes ayc
+JOIN academic_years ay ON ay.id = ayc.academic_year_id
+JOIN classes c ON c.id = ayc.class_id
+WHERE ay.label = ${sqlString(nextDemoYear.label)}
+  AND lower(c.name) = lower('Class 12');`)
+}
+
 const sql = statements.join("\n\n") + "\n"
 const tempFile = path.join(
   os.tmpdir(),
@@ -1148,7 +1326,9 @@ const examSummary = demoOfferings.flatMap((offering) =>
 
 console.log("")
 console.log("Demo academic, attendance, marks and notice data ready (local D1 only):")
-console.log(`  Academic year: ${demoYear.label}`)
+console.log(
+  `  Academic year: ${demoYear.label} (next-year target ${nextDemoYear.label} ready for Year end)`
+)
 console.log(
   `  Classes:       ${demoClasses.map((item) => item.name).join(listSeparator)}`
 )

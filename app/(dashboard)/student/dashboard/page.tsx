@@ -48,6 +48,15 @@ export default async function StudentDashboardPage() {
       })
     }
   }
+  if (data.pendingProgression) {
+    pendingTasks.push({
+      label:
+        data.pendingProgression.status === "choice_submitted"
+          ? `Check your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} choices while awaiting approval`
+          : `Choose your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} stream and subjects`,
+      href: "/student/progression",
+    })
+  }
   if (data.enrollment && data.attendance.overall.totalDays === 0) {
     pendingTasks.push({
       label: "No attendance recorded yet for this session",

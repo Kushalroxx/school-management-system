@@ -514,6 +514,9 @@ export const admissionApplications = sqliteTable(
     address: text("address").notNull(),
     previousSchool: text("previous_school").notNull().default(""),
     photoKey: text("photo_key").notNull(),
+    source: text("source", { enum: ["admission", "promotion"] })
+      .notNull()
+      .default("admission"),
     status: text("status", {
       enum: ["submitted", "changes_needed", "approved", "rejected"],
     })
@@ -606,10 +609,16 @@ export const students = sqliteTable(
       .primaryKey()
       .references(() => users.id, { onDelete: "restrict" }),
     studentNumber: text("student_number").notNull(),
+    status: text("status", { enum: ["active", "graduated", "left"] })
+      .notNull()
+      .default("active"),
+    statusChangedAt: text("status_changed_at"),
+    exitReason: text("exit_reason"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
     uniqueIndex("students_student_number_unique").on(table.studentNumber),
+    index("students_status_index").on(table.status),
   ]
 )
 
@@ -987,5 +996,103 @@ export const studentResultSubjects = sqliteTable(
       foreignColumns: [studentResults.examId, studentResults.applicationId],
     }).onDelete("cascade"),
     index("student_result_subjects_paper_index").on(table.paperId),
+  ]
+)
+
+export const studentPromotions = sqliteTable(
+  "student_promotions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    sourceAcademicYearId: integer("source_academic_year_id")
+      .notNull()
+      .references(() => academicYears.id, { onDelete: "restrict" }),
+    sourceAcademicYearClassId: integer("source_academic_year_class_id")
+      .notNull()
+      .references(() => academicYearClasses.id, { onDelete: "restrict" }),
+    sourceApplicationId: integer("source_application_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    decision: text("decision", {
+      enum: ["promote", "repeat", "graduate"],
+    }).notNull(),
+    status: text("status", {
+      enum: [
+        "awaiting_choice",
+        "choice_submitted",
+        "choice_approved",
+        "placed",
+        "graduated",
+      ],
+    }).notNull(),
+    targetAcademicYearId: integer("target_academic_year_id").references(
+      () => academicYears.id,
+      { onDelete: "restrict" }
+    ),
+    targetAcademicYearClassId: integer("target_academic_year_class_id").references(
+      () => academicYearClasses.id,
+      { onDelete: "restrict" }
+    ),
+    targetStreamId: integer("target_stream_id"),
+    targetSectionId: integer("target_section_id"),
+    targetApplicationId: integer("target_application_id").references(
+      () => admissionApplications.id,
+      { onDelete: "restrict" }
+    ),
+    placedAt: text("placed_at"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "student_promotions_source_enrollment_fk",
+      columns: [table.sourceApplicationId, table.sourceAcademicYearClassId],
+      foreignColumns: [
+        enrollments.applicationId,
+        enrollments.academicYearClassId,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "student_promotions_target_stream_fk",
+      columns: [table.targetStreamId, table.targetAcademicYearClassId],
+      foreignColumns: [streams.id, streams.academicYearClassId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "student_promotions_target_section_fk",
+      columns: [table.targetSectionId, table.targetAcademicYearClassId],
+      foreignColumns: [sections.id, sections.academicYearClassId],
+    }).onDelete("restrict"),
+    uniqueIndex("student_promotions_source_application_unique").on(
+      table.sourceApplicationId
+    ),
+    uniqueIndex("student_promotions_target_application_unique").on(
+      table.targetApplicationId
+    ),
+    index("student_promotions_source_year_index").on(
+      table.sourceAcademicYearId
+    ),
+    index("student_promotions_user_index").on(table.userId),
+  ]
+)
+
+export const studentPromotionSubjects = sqliteTable(
+  "student_promotion_subjects",
+  {
+    promotionId: integer("promotion_id")
+      .notNull()
+      .references(() => studentPromotions.id, { onDelete: "cascade" }),
+    subjectId: integer("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "restrict" }),
+  },
+  (table) => [
+    primaryKey({
+      name: "student_promotion_subjects_pk",
+      columns: [table.promotionId, table.subjectId],
+    }),
+    index("student_promotion_subjects_subject_index").on(table.subjectId),
   ]
 )

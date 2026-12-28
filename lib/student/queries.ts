@@ -18,6 +18,7 @@ import {
 import { getStudentAttendanceData } from "@/lib/attendance/queries/student"
 import { getTodayIsoDate } from "@/lib/attendance/queries/shared"
 import { getPublishedResultsForStudent } from "@/lib/services/results"
+import { getPendingProgressionForStudent } from "@/lib/services/year-end"
 
 export async function getStudentDashboardData(userId: string) {
   const db = getDb()
@@ -45,6 +46,7 @@ export async function getStudentDashboardData(userId: string) {
       },
       latestPublishedResult: null,
       publishedResultsCount: 0,
+      pendingProgression: null,
     }
   }
 
@@ -89,7 +91,8 @@ export async function getStudentDashboardData(userId: string) {
       .where(
         and(
           eq(admissionApplications.userId, userId),
-          eq(academicYearClasses.academicYearId, activeYear.id)
+          eq(academicYearClasses.academicYearId, activeYear.id),
+          eq(admissionApplications.source, "admission")
         )
       )
       .orderBy(desc(admissionApplications.updatedAt))
@@ -120,6 +123,8 @@ export async function getStudentDashboardData(userId: string) {
       getPublishedResultsForStudent(userId),
     ])
 
+  const pendingProgression = await getPendingProgressionForStudent(userId)
+
   return {
     activeYear,
     studentNumber: studentRow?.studentNumber ?? null,
@@ -135,5 +140,6 @@ export async function getStudentDashboardData(userId: string) {
     },
     latestPublishedResult: publishedResults[0] ?? null,
     publishedResultsCount: publishedResults.length,
+    pendingProgression,
   }
 }

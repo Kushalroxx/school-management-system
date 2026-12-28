@@ -11,8 +11,10 @@ import {
   CircleDollarSign,
   FileCheck2,
   GraduationCap,
+  History,
   LayoutDashboard,
   Megaphone,
+  RefreshCw,
   Users,
 } from "lucide-react"
 
@@ -41,6 +43,7 @@ const adminLinks = [
   { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/marks", label: "Marks", icon: ClipboardCheck },
   { href: "/admin/results", label: "Results", icon: GraduationCap },
+  { href: "/admin/year-end", label: "Year end", icon: RefreshCw },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
 ]
 
@@ -51,6 +54,7 @@ const studentLinks = [
   { href: "/student/fees", label: "Fees & receipts", icon: CircleDollarSign },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
   { href: "/student/results", label: "Results", icon: GraduationCap },
+  { href: "/student/progression", label: "Progression", icon: History },
   { href: "/student/notices", label: "Notices", icon: Megaphone },
 ]
 

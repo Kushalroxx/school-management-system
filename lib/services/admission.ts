@@ -288,7 +288,12 @@ export async function getApplicantApplications(userId: string) {
     )
     .leftJoin(students, eq(admissionApplications.userId, students.userId))
     .leftJoin(sections, eq(enrollments.sectionId, sections.id))
-    .where(eq(admissionApplications.userId, userId))
+    .where(
+      and(
+        eq(admissionApplications.userId, userId),
+        eq(admissionApplications.source, "admission")
+      )
+    )
     .orderBy(desc(admissionApplications.createdAt))
     .limit(30)
 
@@ -353,6 +358,7 @@ export async function getAdminAdmissionApplications() {
       academicYears,
       eq(academicYearClasses.academicYearId, academicYears.id)
     )
+    .where(eq(admissionApplications.source, "admission"))
     .orderBy(desc(admissionApplications.createdAt))
     .limit(listLimit)
 }
@@ -403,7 +409,12 @@ export async function getAdminAdmissionReview(applicationId: number) {
     )
     .leftJoin(students, eq(admissionApplications.userId, students.userId))
     .leftJoin(sections, eq(enrollments.sectionId, sections.id))
-    .where(eq(admissionApplications.id, applicationId))
+    .where(
+      and(
+        eq(admissionApplications.id, applicationId),
+        eq(admissionApplications.source, "admission")
+      )
+    )
     .limit(1)
 
   if (!application) {
@@ -484,7 +495,8 @@ export async function getApplicationForApplicant(
     .where(
       and(
         eq(admissionApplications.id, applicationId),
-        eq(admissionApplications.userId, userId)
+        eq(admissionApplications.userId, userId),
+        eq(admissionApplications.source, "admission")
       )
     )
     .limit(1)

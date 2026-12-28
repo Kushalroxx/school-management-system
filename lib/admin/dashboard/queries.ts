@@ -131,7 +131,12 @@ export async function getAdminDashboardData() {
                 status: admissionApplications.status,
             })
             .from(admissionApplications)
-            .where(inArray(admissionApplications.academicYearClassId, offeringIds)),
+            .where(
+                and(
+                    inArray(admissionApplications.academicYearClassId, offeringIds),
+                    eq(admissionApplications.source, "admission")
+                )
+            ),
         db
             .select({
                 academicYearClassId: subjects.academicYearClassId,
@@ -173,7 +178,12 @@ export async function getAdminDashboardData() {
                 eq(admissionApplications.academicYearClassId, academicYearClasses.id)
             )
             .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
-            .where(inArray(admissionApplications.academicYearClassId, offeringIds))
+            .where(
+                and(
+                    inArray(admissionApplications.academicYearClassId, offeringIds),
+                    eq(admissionApplications.source, "admission")
+                )
+            )
             .orderBy(desc(admissionApplications.createdAt))
             .limit(5),
         db
@@ -201,6 +211,7 @@ export async function getAdminDashboardData() {
                         offeringIds
                     ),
                     eq(admissionApplications.status, "approved"),
+                    eq(admissionApplications.source, "admission"),
                     isNull(enrollments.applicationId)
                 )
             ),

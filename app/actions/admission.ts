@@ -507,7 +507,7 @@ export async function placeApprovedApplicantAction(
 
   try {
     const insertStudentIfNeeded = db.insert(students).select(sql`
-      select a.user_id, ${studentNumber}, ${placedAt}
+      select a.user_id, ${studentNumber}, 'active', null, null, ${placedAt}
       from admission_applications a
       join sections s on s.id = ${parsed.data.sectionId}
         and s.academic_year_class_id = a.academic_year_class_id

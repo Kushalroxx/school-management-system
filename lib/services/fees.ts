@@ -1,6 +1,6 @@
 import "server-only"
 
-import { asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import { getDb } from "@/lib/db"
 import {
@@ -65,7 +65,12 @@ export async function getFeeManagementData() {
       academicYears,
       eq(academicYearClasses.academicYearId, academicYears.id)
     )
-    .where(eq(academicYearClasses.academicYearId, activeYear.id))
+    .where(
+      and(
+        eq(academicYearClasses.academicYearId, activeYear.id),
+        eq(students.status, "active")
+      )
+    )
     .orderBy(asc(classes.sortOrder), asc(sections.name), asc(users.name))
 
   const dueRows = await db

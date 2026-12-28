@@ -909,11 +909,19 @@ function computePrefill(input: {
     .filter((subject) => input.sourceSubjectCodes.has(subject.code))
     .map((subject) => subject.id)
   const subjectIds = Array.from(new Set([...core, ...carried]))
+  const validation = validateAdmissionSelection(
+    catalog,
+    targetStreamId ?? undefined,
+    subjectIds
+  )
 
   return {
     targetStreamId,
     subjectIds,
-    status: "awaiting_choice" as const,
+    status:
+      validation.issues.length === 0 && !validation.hasInvalidOffering
+        ? ("choice_approved" as const)
+        : ("choice_submitted" as const),
   }
 }
 

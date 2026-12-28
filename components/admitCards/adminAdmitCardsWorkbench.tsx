@@ -29,6 +29,7 @@ type Props = {
   selectedExamId: number | null
   selectedSectionId: number | null
   rows: AdminAdmitCardStudentRow[]
+  inactiveStudentCount: number
 }
 
 function formatInrClient(paise: number) {
@@ -46,6 +47,7 @@ export function AdminAdmitCardsWorkbench({
   selectedExamId,
   selectedSectionId,
   rows,
+  inactiveStudentCount,
 }: Props) {
   const router = useRouter()
   const pathname = usePathname()
@@ -241,6 +243,14 @@ export function AdminAdmitCardsWorkbench({
           Print Section ({stats.printable})
         </Link>
       </div>
+
+      {inactiveStudentCount > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {inactiveStudentCount} inactive (left or graduated){" "}
+          {inactiveStudentCount === 1 ? "student is" : "students are"} excluded
+          from admit-card actions.
+        </p>
+      ) : null}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

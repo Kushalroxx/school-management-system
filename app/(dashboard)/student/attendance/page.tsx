@@ -8,6 +8,7 @@ import {
 } from "@/lib/attendance/queries/student"
 import { getTodayIsoDate } from "@/lib/attendance/queries/shared"
 import { requireRole } from "@/lib/auth/session"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -175,7 +176,7 @@ export default async function StudentAttendancePage({
             My Attendance
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Class {data.enrollment.className}, Section{" "}
+            {formatClassLabel(data.enrollment.className)}, Section{" "}
             {data.enrollment.sectionName}
             {data.enrollment.streamName
               ? ` (${data.enrollment.streamName})`

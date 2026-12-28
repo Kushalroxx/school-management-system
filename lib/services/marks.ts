@@ -13,12 +13,14 @@ import {
   marks,
   papers,
   sections,
+  studentResults,
   students,
   subjects,
   teacherAssignments,
   teachers,
   users,
 } from "@/lib/db/schema"
+import { normalizeStatusDateToIst } from "@/lib/studentLifecycle/format"
 
 const listLimit = 200
 
@@ -51,6 +53,8 @@ export type MarkingRosterEntry = {
   rollNumber: string
   studentName: string
   studentNumber: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   mark: {
     score: number | null
     isAbsent: boolean
@@ -310,12 +314,22 @@ async function loadMarkingWorkspace(
     return null
   }
 
-  const rosterRows = await db
+  const [firstExamPaper] = await db
+    .select({ examDate: papers.examDate })
+    .from(papers)
+    .where(eq(papers.examId, scope.examId))
+    .orderBy(asc(papers.examDate))
+    .limit(1)
+
+  const [rosterRows, examMarkRows, publishedRows] = await Promise.all([
+    db
     .select({
       applicationId: enrollments.applicationId,
       rollNumber: enrollments.rollNumber,
       studentNumber: students.studentNumber,
       studentName: users.name,
+      studentStatus: students.status,
+      statusChangedAt: students.statusChangedAt,
       markScore: marks.score,
       markIsAbsent: marks.isAbsent,
       markUpdatedAt: marks.updatedAt,
@@ -347,18 +361,55 @@ async function loadMarkingWorkspace(
         eq(enrollments.academicYearClassId, scope.academicYearClassId)
       )
     )
-    .orderBy(asc(enrollments.rollNumber), asc(users.name))
+    .orderBy(asc(enrollments.rollNumber), asc(users.name)),
+    db
+      .select({ applicationId: marks.applicationId })
+      .from(marks)
+      .innerJoin(papers, eq(marks.paperId, papers.id))
+      .where(eq(papers.examId, scope.examId)),
+    db
+      .select({ applicationId: studentResults.applicationId })
+      .from(studentResults)
+      .where(eq(studentResults.examId, scope.examId)),
+  ])
+
+  const markedApplicationIds = new Set(
+    examMarkRows.map((row) => row.applicationId)
+  )
+  const publishedApplicationIds = new Set(
+    publishedRows.map((row) => row.applicationId)
+  )
+  const firstExamDate = normalizeStatusDateToIst(
+    firstExamPaper?.examDate ?? null
+  )
+  const eligibleRosterRows = rosterRows.filter((row) => {
+    if (row.studentStatus === "active") return true
+    if (
+      markedApplicationIds.has(row.applicationId) ||
+      publishedApplicationIds.has(row.applicationId)
+    ) {
+      return true
+    }
+    const statusDate = normalizeStatusDateToIst(row.statusChangedAt)
+    return (
+      statusDate !== null &&
+      firstExamDate !== null &&
+      statusDate >= firstExamDate
+    )
+  })
 
   const { sectionName, ...paper } = scope
 
   return {
     paper,
     section: { id: sectionId, name: sectionName },
-    roster: rosterRows.map((row) => ({
+    roster: eligibleRosterRows.map((row) => ({
       applicationId: row.applicationId,
       rollNumber: row.rollNumber,
       studentName: row.studentName,
       studentNumber: row.studentNumber,
+      studentStatus: row.studentStatus,
+      statusChangedAt: row.statusChangedAt,
       mark:
         row.markUpdatedAt === null
           ? null

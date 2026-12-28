@@ -11,6 +11,7 @@ import {
     feeStructures,
     notices,
     sections,
+    students,
     subjects,
     teacherAssignments,
     teachers,
@@ -125,7 +126,13 @@ export async function getAdminDashboardData() {
                 academicYearClassId: enrollments.academicYearClassId,
             })
             .from(enrollments)
-            .where(inArray(enrollments.academicYearClassId, offeringIds)),
+            .innerJoin(students, eq(enrollments.userId, students.userId))
+            .where(
+                and(
+                    inArray(enrollments.academicYearClassId, offeringIds),
+                    eq(students.status, "active")
+                )
+            ),
         db
             .select({
                 status: admissionApplications.status,

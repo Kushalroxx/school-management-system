@@ -443,10 +443,17 @@ export async function getAdminAdmissionReview(applicationId: number) {
         id: sections.id,
         name: sections.name,
         seatLimit: sections.seatLimit,
-        occupiedSeats: count(enrollments.applicationId),
+        occupiedSeats: count(students.userId),
       })
       .from(sections)
       .leftJoin(enrollments, eq(sections.id, enrollments.sectionId))
+      .leftJoin(
+        students,
+        and(
+          eq(enrollments.userId, students.userId),
+          eq(students.status, "active")
+        )
+      )
       .where(eq(sections.academicYearClassId, application.academicYearClassId))
       .groupBy(sections.id)
       .orderBy(asc(sections.name)),

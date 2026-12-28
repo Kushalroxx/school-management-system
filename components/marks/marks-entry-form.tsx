@@ -5,6 +5,10 @@ import { useActionState } from "react"
 import { saveMarksAction } from "@/app/actions/marks"
 import { Button } from "@/components/ui/button"
 import type { MarkingWorkspace } from "@/lib/services/marks"
+import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
 import { emptyMarksActionState } from "@/lib/validations/marks"
 
 function defaultMarkValue(mark: MarkingWorkspace["roster"][number]["mark"]) {
@@ -74,6 +78,12 @@ export function MarksEntryForm({ paper, section, roster }: MarkingWorkspace) {
                       <p className="text-xs text-muted-foreground">
                         {entry.studentNumber}
                       </p>
+                      {entry.studentStatus !== "active" ? (
+                        <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                          {getStatusLabel(entry.studentStatus)} ·{" "}
+                          {formatStatusDate(entry.statusChangedAt)}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="py-3">
                       <input

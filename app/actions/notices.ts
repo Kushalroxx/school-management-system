@@ -22,7 +22,9 @@ import {
 type ActionResult = { ok: true } | { ok: false; error: string }
 
 async function requireAdmin() {
-  const session = await getAuth().api.getSession({ headers: await headers() })
+  const requestHeaders = await headers()
+  const auth = getAuth()
+  const session = await auth.api.getSession({ headers: requestHeaders })
   if (!session || session.user.role !== "admin") {
     throw new Error("Forbidden")
   }

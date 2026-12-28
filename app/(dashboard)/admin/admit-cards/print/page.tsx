@@ -4,6 +4,7 @@ import { AdmitCardSheet } from "@/components/admitCards/admitCardSheet"
 import { PrintButton } from "@/components/print-button"
 import { getAdminSectionAdmitCards } from "@/lib/admitCards/queries"
 import { requireRole } from "@/lib/auth/session"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 export default async function AdminAdmitCardsPrintPage({
   searchParams,
@@ -78,12 +79,16 @@ export default async function AdminAdmitCardsPrintPage({
             Back
           </Link>
           <span className="text-xs text-muted-foreground">
-            Class {workspace.exam.className} — Section {workspace.section.name}{" "}
+            {formatClassLabel(workspace.exam.className)} — Section{" "}
+            {workspace.section.name}{" "}
             • Semester {workspace.exam.semester} •{" "}
             <strong className="text-foreground">
               {workspace.printableCards.length} printable
             </strong>
             {skippedCount > 0 ? ` (${skippedCount} skipped)` : ""}
+            {workspace.inactiveStudentCount > 0
+              ? ` · ${workspace.inactiveStudentCount} inactive students excluded`
+              : ""}
           </span>
         </div>
 

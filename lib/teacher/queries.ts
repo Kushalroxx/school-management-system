@@ -14,11 +14,22 @@ import {
   marks,
   papers,
   sections,
+  studentResults,
+  students,
   subjects,
   teacherAssignments,
   teachers,
 } from "@/lib/db/schema"
 import { getTodayIsoDate } from "@/lib/attendance/queries/shared"
+import { normalizeStatusDateToIst } from "@/lib/studentLifecycle/format"
+
+function chunkIds(values: number[], size = 80): number[][] {
+  const chunks: number[][] = []
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size))
+  }
+  return chunks
+}
 
 export type TeacherSectionSummary = {
   sectionId: number
@@ -123,11 +134,15 @@ export async function getTeacherDashboardData(userId: string) {
           applicationId: enrollments.applicationId,
           sectionId: enrollments.sectionId,
           academicYearClassId: enrollments.academicYearClassId,
+          studentStatus: students.status,
+          statusChangedAt: students.statusChangedAt,
         })
         .from(enrollments)
+        .innerJoin(students, eq(enrollments.userId, students.userId))
         .where(inArray(enrollments.sectionId, sectionIds)),
       db
         .select({
+          applicationId: attendanceRecords.applicationId,
           sectionId: attendanceRecords.sectionId,
           status: attendanceRecords.status,
         })
@@ -171,8 +186,23 @@ export async function getTeacherDashboardData(userId: string) {
         ),
     ])
 
-  const paperIds = paperRows.map((paper) => paper.paperId)
-  const [choiceRows, markRows] = await Promise.all([
+  const examIds = [...new Set(paperRows.map((paper) => paper.examId))]
+  const examPaperRows = (
+    await Promise.all(
+      chunkIds(examIds).map((ids) =>
+        db
+          .select({
+            paperId: papers.id,
+            examId: papers.examId,
+            examDate: papers.examDate,
+          })
+          .from(papers)
+          .where(inArray(papers.examId, ids))
+      )
+    )
+  ).flat()
+  const examPaperIds = [...new Set(examPaperRows.map((paper) => paper.paperId))]
+  const [choiceRows, markRows, publishedRows] = await Promise.all([
     db
       .select({
         applicationId: enrollmentSubjects.applicationId,
@@ -181,24 +211,45 @@ export async function getTeacherDashboardData(userId: string) {
       })
       .from(enrollmentSubjects)
       .where(inArray(enrollmentSubjects.academicYearClassId, offeringIds)),
-    paperIds.length > 0
-      ? db
+    Promise.all(
+      chunkIds(examPaperIds).map((ids) =>
+        db
           .select({
             paperId: marks.paperId,
             applicationId: marks.applicationId,
           })
           .from(marks)
-          .where(inArray(marks.paperId, paperIds))
-      : Promise.resolve([] as Array<{ paperId: number; applicationId: number }>),
+          .where(inArray(marks.paperId, ids))
+      )
+    ).then((rows) => rows.flat()),
+    Promise.all(
+      chunkIds(examIds).map((ids) =>
+        db
+          .select({
+            examId: studentResults.examId,
+            applicationId: studentResults.applicationId,
+          })
+          .from(studentResults)
+          .where(inArray(studentResults.examId, ids))
+      )
+    ).then((rows) => rows.flat()),
   ])
 
+  const activeEnrollmentRows = enrollmentRows.filter(
+    (row) => row.studentStatus === "active"
+  )
+  const activeApplicationIds = new Set(
+    activeEnrollmentRows.map((row) => row.applicationId)
+  )
   const sectionsWithSummary: TeacherSectionSummary[] = sectionRows.map(
     (section) => {
-      const enrolledCount = enrollmentRows.filter(
+      const enrolledCount = activeEnrollmentRows.filter(
         (row) => row.sectionId === section.sectionId
       ).length
       const sectionAttendance = attendanceRows.filter(
-        (row) => row.sectionId === section.sectionId
+        (row) =>
+          row.sectionId === section.sectionId &&
+          activeApplicationIds.has(row.applicationId)
       )
       return {
         sectionId: section.sectionId,
@@ -223,6 +274,57 @@ export async function getTeacherDashboardData(userId: string) {
   const markedKeys = new Set(
     markRows.map((mark) => `${mark.paperId}:${mark.applicationId}`)
   )
+  const paperExamById = new Map(
+    examPaperRows.map((paper) => [paper.paperId, paper.examId] as const)
+  )
+  const earliestExamDateById = new Map<number, string>()
+  for (const paper of examPaperRows) {
+    const current = earliestExamDateById.get(paper.examId)
+    if (!current || paper.examDate < current) {
+      earliestExamDateById.set(paper.examId, paper.examDate)
+    }
+  }
+  const markedApplicationsByExam = new Map<number, Set<number>>()
+  for (const mark of markRows) {
+    const examId = paperExamById.get(mark.paperId)
+    if (examId === undefined) continue
+    const applications = markedApplicationsByExam.get(examId) ?? new Set<number>()
+    applications.add(mark.applicationId)
+    markedApplicationsByExam.set(examId, applications)
+  }
+  const publishedApplicationsByExam = new Map<number, Set<number>>()
+  for (const result of publishedRows) {
+    const applications =
+      publishedApplicationsByExam.get(result.examId) ?? new Set<number>()
+    applications.add(result.applicationId)
+    publishedApplicationsByExam.set(result.examId, applications)
+  }
+
+  function isEligibleForExam(
+    enrollment: (typeof enrollmentRows)[number],
+    examId: number
+  ) {
+    if (enrollment.studentStatus === "active") return true
+    if (markedApplicationsByExam.get(examId)?.has(enrollment.applicationId)) {
+      return true
+    }
+    if (
+      publishedApplicationsByExam
+        .get(examId)
+        ?.has(enrollment.applicationId)
+    ) {
+      return true
+    }
+    const statusDate = normalizeStatusDateToIst(enrollment.statusChangedAt)
+    const firstPaperDate = normalizeStatusDateToIst(
+      earliestExamDateById.get(examId) ?? null
+    )
+    return (
+      statusDate !== null &&
+      firstPaperDate !== null &&
+      statusDate >= firstPaperDate
+    )
+  }
 
   const markingTasks: TeacherMarkingTask[] = []
   for (const assignment of assignmentRows) {
@@ -238,6 +340,7 @@ export async function getTeacherDashboardData(userId: string) {
     )
     for (const paper of papersForAssignment) {
       const expected = sectionEnrollments.filter((enrollment) =>
+        isEligibleForExam(enrollment, paper.examId) &&
         choicesByApplication.get(enrollment.applicationId)?.has(paper.subjectId)
       )
       if (expected.length === 0) continue

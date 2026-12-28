@@ -14,6 +14,7 @@ import {
   papers,
   resultPublications,
   sections,
+  students,
   streams,
   subjects,
   users,
@@ -101,14 +102,35 @@ export async function getPapers() {
 
 export async function getStudentExamSchedule(userId: string) {
   const db = getDb()
-  const [activeYear] = await db
+  const [[student], [activeYear]] = await Promise.all([
+    db
+      .select({ status: students.status })
+      .from(students)
+      .where(eq(students.userId, userId))
+      .limit(1),
+    db
     .select({ id: academicYears.id, label: academicYears.label })
     .from(academicYears)
     .where(eq(academicYears.isActive, true))
-    .limit(1)
+    .limit(1),
+  ])
 
   if (!activeYear) {
-    return { activeYear: null, enrollment: null, exams: [] }
+    return {
+      activeYear: null,
+      studentStatus: student?.status ?? null,
+      enrollment: null,
+      exams: [],
+    }
+  }
+
+  if (student && student.status !== "active") {
+    return {
+      activeYear,
+      studentStatus: student.status,
+      enrollment: null,
+      exams: [],
+    }
   }
 
   const [enrollment] = await db
@@ -138,7 +160,12 @@ export async function getStudentExamSchedule(userId: string) {
     .limit(1)
 
   if (!enrollment) {
-    return { activeYear, enrollment: null, exams: [] }
+    return {
+      activeYear,
+      studentStatus: student?.status ?? null,
+      enrollment: null,
+      exams: [],
+    }
   }
 
   const paperRows = await db
@@ -208,6 +235,7 @@ export async function getStudentExamSchedule(userId: string) {
 
   return {
     activeYear,
+    studentStatus: student?.status ?? null,
     enrollment,
     exams: [...examsById.values()],
   }

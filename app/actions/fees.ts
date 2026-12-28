@@ -313,6 +313,7 @@ export async function recordFeePaymentAction(
     }
 
     revalidatePath("/admin/fees")
+    revalidatePath(`/admin/student-lifecycle/${due.userId}`)
     revalidatePath("/student/fees")
     revalidatePath("/student/dashboard")
     return {

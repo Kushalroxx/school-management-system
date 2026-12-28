@@ -12,6 +12,7 @@ import {
   getStudentAdmitCardsList,
 } from "@/lib/admitCards/queries"
 import { requireRole } from "@/lib/auth/session"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 export default async function StudentAdmitCardsPage() {
   const user = await requireRole("student")
@@ -45,7 +46,7 @@ export default async function StudentAdmitCardsPage() {
             Admit Cards
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Class {data.enrollment.className}, Section{" "}
+            {formatClassLabel(data.enrollment.className)}, Section{" "}
             {data.enrollment.sectionName}
             {data.enrollment.streamName
               ? ` (${data.enrollment.streamName})`

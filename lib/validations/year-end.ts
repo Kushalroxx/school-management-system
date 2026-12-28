@@ -9,8 +9,12 @@ const optionalId = z.preprocess(
 export const yearEndDecisionSchema = z.object({
   sourceYearId: positiveId,
   targetYearId: optionalId,
-  applicationIds: z.array(positiveId).min(1, "Select at least one student."),
+  applicationIds: z
+    .array(positiveId)
+    .min(1, "Select at least one student.")
+    .max(500, "Select no more than 500 students at a time."),
   decision: z.enum(["promote", "repeat", "graduate"]),
+  acknowledgeUnpaidBalance: z.boolean().optional(),
 })
 
 export const promotionIdSchema = z.object({
@@ -25,7 +29,9 @@ export const placePromotionSchema = z.object({
 export const progressionChoiceSchema = z.object({
   promotionId: positiveId,
   streamId: optionalId,
-  subjectIds: z.array(positiveId),
+  subjectIds: z
+    .array(positiveId)
+    .max(500, "Submit no more than 500 subject choices at a time."),
 })
 
 export type YearEndActionState = {

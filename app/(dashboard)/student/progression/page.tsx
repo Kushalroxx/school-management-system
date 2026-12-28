@@ -1,6 +1,10 @@
 import { ProgressionChoiceForm } from "@/components/student/progression-choice-form"
 import { requireRole } from "@/lib/auth/session"
 import { getStudentProgressionData } from "@/lib/services/year-end"
+import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
 
 const STATUS_LABEL: Record<string, string> = {
   awaiting_choice: "Choose your subjects",
@@ -34,21 +38,21 @@ export default async function StudentProgressionPage() {
           </p>
         </div>
         <span className="inline-flex w-fit rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary capitalize">
-          Status: {data.status}
+          Status: {getStatusLabel(data.status)}
         </span>
       </header>
 
       {data.status !== "active" ? (
         <div className="rounded-xl border bg-card p-5 text-sm">
-          <p className="font-medium capitalize">
-            Student status: {data.status}
+          <p className="font-medium">
+            Student status: {getStatusLabel(data.status)} · effective{" "}
+            {formatStatusDate(data.statusChangedAt)}
           </p>
           <p className="mt-1 text-muted-foreground">
-            {data.exitReason
-              ? `Reason: ${data.exitReason}`
-              : data.status === "graduated"
-                ? "You have graduated. Your records and history remain available below."
-                : "Your records and history remain available below."}
+            You have{" "}
+            {data.status === "graduated" ? "graduated" : "left"}; your records
+            and history remain available below. New progression choices are
+            unavailable.
           </p>
         </div>
       ) : null}
@@ -65,6 +69,7 @@ export default async function StudentProgressionPage() {
         <div className="space-y-4">
           {data.promotions.map((promotion) => {
             const editable =
+              data.status === "active" &&
               promotion.decision !== "graduate" &&
               (promotion.status === "awaiting_choice" ||
                 promotion.status === "choice_submitted")

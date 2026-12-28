@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { requireRole } from "@/lib/auth/session"
 import { getStudentDashboardData } from "@/lib/student/queries"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 const APPLICATION_STATUS_STYLE: Record<string, string> = {
   submitted: "bg-primary/10 text-primary",
@@ -25,51 +26,63 @@ export default async function StudentDashboardPage() {
 
   const pendingTasks: Array<{ label: string; href: string }> = []
   const latestApplication = data.latestApplication
-  if (latestApplication && latestApplication.status === "changes_needed") {
-    pendingTasks.push({
-      label: "Update your admission application with the requested changes",
-      href: `/student/admissions/apply?applicationId=${latestApplication.id}`,
-    })
-  } else if (!data.enrollment) {
-    if (!latestApplication) {
+  const canSubmit = !data.studentStatus || data.studentStatus === "active"
+  if (canSubmit) {
+    if (latestApplication && latestApplication.status === "changes_needed") {
       pendingTasks.push({
-        label: "Submit your admission application",
-        href: "/student/admissions/apply",
+        label: "Update your admission application with the requested changes",
+        href: `/student/admissions/apply?applicationId=${latestApplication.id}`,
       })
-    } else if (latestApplication.status === "submitted") {
+    } else if (!data.enrollment) {
+      if (!latestApplication) {
+        pendingTasks.push({
+          label: "Submit your admission application",
+          href: "/student/admissions/apply",
+        })
+      } else if (latestApplication.status === "submitted") {
+        pendingTasks.push({
+          label: "Your application is waiting for school review",
+          href: "/student/admissions",
+        })
+      } else if (latestApplication.status === "approved") {
+        pendingTasks.push({
+          label: "Approved — waiting for section placement",
+          href: "/student/admissions",
+        })
+      }
+    }
+    if (data.pendingProgression) {
       pendingTasks.push({
-        label: "Your application is waiting for school review",
-        href: "/student/admissions",
-      })
-    } else if (latestApplication.status === "approved") {
-      pendingTasks.push({
-        label: "Approved — waiting for section placement",
-        href: "/student/admissions",
+        label:
+          data.pendingProgression.status === "choice_submitted"
+            ? `Check your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} choices while awaiting approval`
+            : `Choose your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} stream and subjects`,
+        href: "/student/progression",
       })
     }
   }
-  if (data.pendingProgression) {
-    pendingTasks.push({
-      label:
-        data.pendingProgression.status === "choice_submitted"
-          ? `Check your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} choices while awaiting approval`
-          : `Choose your ${data.pendingProgression.targetYearLabel} ${data.pendingProgression.targetClassName} stream and subjects`,
-      href: "/student/progression",
-    })
-  }
-  if (data.enrollment && data.attendance.overall.totalDays === 0) {
+  if (
+    canSubmit &&
+    data.enrollment &&
+    data.attendance.overall.totalDays === 0
+  ) {
     pendingTasks.push({
       label: "No attendance recorded yet for this session",
       href: "/student/attendance",
     })
   }
-  if (data.enrollment && data.publishedResultsCount === 0) {
+  if (
+    canSubmit &&
+    data.enrollment &&
+    data.publishedResultsCount === 0
+  ) {
     pendingTasks.push({
       label: "Results have not been published yet",
       href: "/student/results",
     })
   }
   if (
+    canSubmit &&
     data.enrollment &&
     data.attendance.hasEnrollment &&
     data.attendance.overall.totalDays > 0 &&
@@ -136,13 +149,15 @@ export default async function StudentDashboardPage() {
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">
-              Current Placement
+              {canSubmit
+                ? "Current Placement"
+                : "Last Placement"}
             </p>
             <GraduationCap className="size-4 text-primary" aria-hidden="true" />
           </div>
           <p className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {data.enrollment
-              ? `Class ${data.enrollment.className} • ${data.enrollment.sectionName}`
+              ? `${formatClassLabel(data.enrollment.className)} • ${data.enrollment.sectionName}`
               : "Not Placed"}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -330,7 +345,8 @@ export default async function StudentDashboardPage() {
                 </span>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Applied for Class {data.latestApplication.className}
+                Applied for{" "}
+                {formatClassLabel(data.latestApplication.className)}
               </p>
               {data.latestApplication.adminMessage && (
                 <p className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-foreground">

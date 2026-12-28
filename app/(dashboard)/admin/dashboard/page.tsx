@@ -11,6 +11,7 @@ import { ClassCapacityCard } from "@/components/admin/dashboard/classCapacityCar
 import { DashboardStats } from "@/components/admin/dashboard/dashboardStats"
 import { getAuth } from "@/lib/auth/config"
 import { getAdminDashboardData } from "@/lib/admin/dashboard/queries"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 const STATUS_BADGE: Record<string, string> = {
   submitted: "bg-primary/10 text-primary",
@@ -20,7 +21,9 @@ const STATUS_BADGE: Record<string, string> = {
 }
 
 export default async function AdminDashboardPage() {
-  const session = await getAuth().api.getSession({ headers: await headers() })
+  const requestHeaders = await headers()
+  const auth = getAuth()
+  const session = await auth.api.getSession({ headers: requestHeaders })
   if (!session) redirect("/login")
   if (session.user.role !== "admin") redirect("/")
 
@@ -207,7 +210,7 @@ export default async function AdminDashboardPage() {
                         {app.applicantName}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Class {app.className} •{" "}
+                        {formatClassLabel(app.className)} •{" "}
                         {new Date(app.createdAt).toLocaleDateString("en-IN", {
                           day: "numeric",
                           month: "short",

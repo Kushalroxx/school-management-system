@@ -289,6 +289,17 @@ export default async function AdminYearEndPage({
               <BulkDecisionForm
                 sourceYearId={workspace.sourceYear.id}
                 targetYearId={workspace.targetYear?.id ?? null}
+                disabled={
+                  !workspace.students.some((student) => {
+                    const promotion = student.promotion
+                    return (
+                      student.studentStatus === "active" &&
+                      promotion?.status !== "placed" &&
+                      promotion?.status !== "graduated" &&
+                      promotion?.decision !== "graduate"
+                    )
+                  })
+                }
               />
               <p className="text-xs text-muted-foreground">
                 Tick students in the table below, then use the bulk action
@@ -312,16 +323,27 @@ export default async function AdminYearEndPage({
                   <tbody className="divide-y">
                     {workspace.students.map((student) => {
                       const promotion = student.promotion
+                      const isActionable =
+                        student.studentStatus === "active" &&
+                        promotion?.status !== "placed" &&
+                        promotion?.status !== "graduated" &&
+                        promotion?.decision !== "graduate"
                       return (
                         <tr key={student.applicationId} className="align-top">
                           <td className="py-4 pr-2">
-                            <input
-                              aria-label={`Select ${student.studentName}`}
-                              form="year-end-bulk-form"
-                              name="applicationIds"
-                              type="checkbox"
-                              value={student.applicationId}
-                            />
+                            {isActionable ? (
+                              <input
+                                aria-label={`Select ${student.studentName}`}
+                                form="year-end-bulk-form"
+                                name="applicationIds"
+                                type="checkbox"
+                                value={student.applicationId}
+                              />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                Read-only
+                              </span>
+                            )}
                           </td>
                           <td className="py-4 pr-4">
                             <p className="font-medium">{student.studentName}</p>
@@ -408,11 +430,15 @@ export default async function AdminYearEndPage({
                                 No decision yet
                               </p>
                             )}
-                            {(!promotion || promotion.status !== "placed") && (
+                            {isActionable && (
                               <div className="mt-3">
                                 <PromotionDecisionForm
                                   applicationId={student.applicationId}
                                   currentDecision={promotion?.decision}
+                                  studentName={student.studentName}
+                                  unpaidBalancePaise={
+                                    student.unpaidBalancePaise
+                                  }
                                   sourceYearId={workspace.sourceYear!.id}
                                   targetYearId={
                                     workspace.targetYear?.id ?? null
@@ -455,13 +481,19 @@ export default async function AdminYearEndPage({
                                   </p>
                                 ) : null}
 
-                                {promotion.status === "choice_submitted" ? (
+                                {isActionable &&
+                                promotion.decision !== "graduate" &&
+                                promotion.status !== "graduated" &&
+                                promotion.status === "choice_submitted" ? (
                                   <ApproveChoicesForm
                                     promotionId={promotion.id}
                                   />
                                 ) : null}
 
-                                {promotion.status === "choice_approved" ? (
+                                {isActionable &&
+                                promotion.decision !== "graduate" &&
+                                promotion.status !== "graduated" &&
+                                promotion.status === "choice_approved" ? (
                                   <PlacePromotionForm
                                     promotionId={promotion.id}
                                     sections={promotion.sections}
@@ -474,10 +506,28 @@ export default async function AdminYearEndPage({
                                     · Roll {promotion.targetRollNumber ?? "—"}
                                   </p>
                                 ) : null}
+                                {student.studentStatus === "left" ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    Left students are excluded from year-end
+                                    decisions.
+                                  </p>
+                                ) : null}
+                                {student.studentStatus === "graduated" ||
+                                promotion.status === "graduated" ||
+                                promotion.decision === "graduate" ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    Completed year-end history — no actions
+                                    available.
+                                  </p>
+                                ) : null}
                               </div>
                             ) : (
                               <p className="text-xs text-muted-foreground">
-                                Choose a decision to start the year-end flow.
+                                {student.studentStatus === "graduated"
+                                  ? "Graduated — completed and read-only."
+                                  : student.studentStatus === "left"
+                                    ? "Left — excluded from year-end decisions."
+                                    : "Choose a decision to start the year-end flow."}
                               </p>
                             )}
                           </td>

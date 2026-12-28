@@ -10,6 +10,7 @@ import {
   enrollments,
   exams,
   feeDues,
+  students,
 } from "@/lib/db/schema"
 
 export type AdmitCardActionResult = { ok: true } | { ok: false; error: string }
@@ -25,6 +26,19 @@ export async function requestAdmitCardExceptionAction(input: {
     return { ok: false, error: "Forbidden" }
   }
 
+  const db = getDb()
+  const [student] = await db
+    .select({ status: students.status })
+    .from(students)
+    .where(eq(students.userId, session.user.id))
+    .limit(1)
+  if (!student || student.status !== "active") {
+    return {
+      ok: false,
+      error: "Only active students can request an admit-card exception.",
+    }
+  }
+
   const reason = input.reason.trim()
   if (reason.length < 10 || reason.length > 500) {
     return {
@@ -32,8 +46,6 @@ export async function requestAdmitCardExceptionAction(input: {
       error: "Please explain your request in 10 to 500 characters.",
     }
   }
-
-  const db = getDb()
 
   const [exam] = await db
     .select({
@@ -169,8 +181,12 @@ export async function decideAdmitCardExceptionAction(input: {
   if (!exam) return { ok: false, error: "Exam not found." }
 
   const [enrollment] = await db
-    .select({ applicationId: enrollments.applicationId })
+    .select({
+      applicationId: enrollments.applicationId,
+      studentStatus: students.status,
+    })
     .from(enrollments)
+    .innerJoin(students, eq(enrollments.userId, students.userId))
     .where(
       and(
         eq(enrollments.applicationId, input.applicationId),
@@ -181,6 +197,12 @@ export async function decideAdmitCardExceptionAction(input: {
 
   if (!enrollment) {
     return { ok: false, error: "Student is not enrolled in this class." }
+  }
+  if (input.decision === "approved" && enrollment.studentStatus !== "active") {
+    return {
+      ok: false,
+      error: "Only active students can be granted an admit-card exception.",
+    }
   }
 
   const [existing] = await db

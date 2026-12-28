@@ -31,6 +31,8 @@ export async function applyPromotionDecisionsAction(
     targetYearId: formData.get("targetYearId"),
     applicationIds: formData.getAll("applicationIds"),
     decision: formData.get("decision"),
+    acknowledgeUnpaidBalance:
+      formData.get("acknowledgeUnpaidBalance") === "true",
   })
   if (!parsed.success) {
     return failure(
@@ -43,6 +45,8 @@ export async function applyPromotionDecisionsAction(
     targetYearId: parsed.data.targetYearId ?? null,
     applicationIds: parsed.data.applicationIds,
     decision: parsed.data.decision,
+    acknowledgeUnpaidBalance:
+      parsed.data.acknowledgeUnpaidBalance === true,
     adminId: admin.id,
   })
 

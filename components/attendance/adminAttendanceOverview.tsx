@@ -19,6 +19,10 @@ import {
   Users,
 } from "lucide-react"
 import { formatSavedTime } from "@/lib/attendance/format"
+import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
 import type {
   AdminAbsenteeRow,
   AdminSectionOverviewRow,
@@ -602,6 +606,12 @@ export function AdminAttendanceOverview({
                         <p className="text-xs text-muted-foreground">
                           Roll {a.rollNumber} • {a.studentNumber}
                         </p>
+                        {a.studentStatus !== "active" ? (
+                          <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            {getStatusLabel(a.studentStatus)} ·{" "}
+                            {formatStatusDate(a.statusChangedAt)}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-xs text-foreground">
                         {a.sectionLabel}

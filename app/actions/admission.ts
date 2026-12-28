@@ -59,10 +59,12 @@ export async function registerApplicantAction(
     )
   }
 
+  const requestHeaders = await headers()
+  const auth = getAuth()
   try {
-    await getAuth().api.signUpEmail({
+    await auth.api.signUpEmail({
       body: parsed.data,
-      headers: await headers(),
+      headers: requestHeaders,
     })
   } catch (error) {
     if (error instanceof APIError) {
@@ -80,8 +82,19 @@ export async function saveAdmissionApplicationAction(
   _previousState: AdmissionActionState,
   formData: FormData
 ): Promise<AdmissionActionState> {
-  const db = getDb()
   const user = await requireRole("student")
+  const db = getDb()
+  const [student] = await db
+    .select({ status: students.status })
+    .from(students)
+    .where(eq(students.userId, user.id))
+    .limit(1)
+  if (student && student.status !== "active") {
+    return errorState(
+      "This student account is inactive. Ask an administrator to restore the student before applying."
+    )
+  }
+
   const applicationIdValue = formData.get("applicationId")
   const applicationIdParsed =
     applicationIdValue === null || applicationIdValue === ""
@@ -336,8 +349,8 @@ export async function requestAdmissionChangesAction(
   _previousState: AdmissionActionState,
   formData: FormData
 ): Promise<AdmissionActionState> {
-  const db = getDb()
   const admin = await assertAdmin()
+  const db = getDb()
   const parsed = admissionReviewSchema.safeParse({
     applicationId: formData.get("applicationId"),
     message: formData.get("message"),
@@ -379,8 +392,8 @@ export async function rejectAdmissionAction(
   _previousState: AdmissionActionState,
   formData: FormData
 ): Promise<AdmissionActionState> {
-  const db = getDb()
   const admin = await assertAdmin()
+  const db = getDb()
   const parsed = admissionReviewSchema.safeParse({
     applicationId: formData.get("applicationId"),
     message: formData.get("message"),
@@ -422,8 +435,8 @@ export async function approveAdmissionAction(
   _previousState: AdmissionActionState,
   formData: FormData
 ): Promise<AdmissionActionState> {
-  const db = getDb()
   const admin = await assertAdmin()
+  const db = getDb()
   const parsed = admissionDecisionSchema.safeParse({
     applicationId: formData.get("applicationId"),
   })
@@ -474,8 +487,8 @@ export async function placeApprovedApplicantAction(
   _previousState: AdmissionActionState,
   formData: FormData
 ): Promise<AdmissionActionState> {
-  const db = getDb()
   await assertAdmin()
+  const db = getDb()
   const parsed = admissionPlacementSchema.safeParse({
     applicationId: formData.get("applicationId"),
     sectionId: formData.get("sectionId"),
@@ -498,6 +511,17 @@ export async function placeApprovedApplicantAction(
     )
   }
 
+  const [existingStudent] = await db
+    .select({ status: students.status })
+    .from(students)
+    .where(eq(students.userId, review.userId))
+    .limit(1)
+  if (existingStudent && existingStudent.status !== "active") {
+    return errorState(
+      "This student is inactive. Restore the student before placing this application."
+    )
+  }
+
   let placement: { studentNumber: string; rollNumber: string }
   const yearCode = review.yearLabel.replace(/\D/g, "").slice(0, 6)
   const studentNumber =
@@ -513,7 +537,13 @@ export async function placeApprovedApplicantAction(
         and s.academic_year_class_id = a.academic_year_class_id
       where a.id = ${review.id}
         and a.status = 'approved'
-        and (select count(*) from enrollments e where e.section_id = s.id) < s.seat_limit
+        and (
+          select count(*)
+          from enrollments e
+          join students st on st.user_id = e.user_id
+          where e.section_id = s.id
+            and st.status = 'active'
+        ) < s.seat_limit
         and not exists (select 1 from enrollments e where e.application_id = a.id)
         and not exists (select 1 from students st where st.user_id = a.user_id)
     `)
@@ -534,7 +564,17 @@ export async function placeApprovedApplicantAction(
           and s.academic_year_class_id = a.academic_year_class_id
         where a.id = ${review.id}
           and a.status = 'approved'
-          and (select count(*) from enrollments e where e.section_id = s.id) < s.seat_limit
+          and exists (
+            select 1 from students st
+            where st.user_id = a.user_id and st.status = 'active'
+          )
+          and (
+            select count(*)
+            from enrollments e
+            join students st on st.user_id = e.user_id
+            where e.section_id = s.id
+              and st.status = 'active'
+          ) < s.seat_limit
           and not exists (select 1 from enrollments e where e.application_id = a.id)
       `
       )
@@ -566,6 +606,16 @@ export async function placeApprovedApplicantAction(
       if (!current || current.status !== "approved") {
         return errorState(
           "Only approved applicants awaiting placement can be placed."
+        )
+      }
+      const [latestStudent] = await db
+        .select({ status: students.status })
+        .from(students)
+        .where(eq(students.userId, current.userId))
+        .limit(1)
+      if (latestStudent && latestStudent.status !== "active") {
+        return errorState(
+          "This student is inactive. Restore the student before placing this application."
         )
       }
       const currentSection = current.sections.find(
@@ -617,6 +667,8 @@ export async function placeApprovedApplicantAction(
 
   revalidatePath("/admin/admissions")
   revalidatePath(`/admin/admissions/${parsed.data.applicationId}`)
+  revalidatePath("/admin/dashboard")
+  revalidatePath("/admin/student-lifecycle")
   revalidatePath("/student/admissions")
   return {
     message: `Student placed. Student ID ${placement.studentNumber}; roll number ${placement.rollNumber}.`,

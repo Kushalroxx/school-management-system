@@ -12,7 +12,9 @@ import {
 } from "@/lib/notices/queries"
 
 export default async function NoticesPage() {
-  const session = await getAuth().api.getSession({ headers: await headers() })
+  const requestHeaders = await headers()
+  const auth = getAuth()
+  const session = await auth.api.getSession({ headers: requestHeaders })
   if (!session) redirect("/login")
 
   const activeYear = await getActiveAcademicYear()

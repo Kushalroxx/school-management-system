@@ -25,8 +25,55 @@ import {
   getAdmissionCatalog,
   validateAdmissionSelection,
 } from "@/lib/services/admission"
+import { formatInr, getTodayIsoDateIst } from "@/lib/studentLifecycle/format"
 
 const listLimit = 500
+const bindChunkSize = 80
+
+function chunkValues<T>(values: readonly T[], size = bindChunkSize): T[][] {
+  const chunks: T[][] = []
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size))
+  }
+  return chunks
+}
+
+function promotionSubjectInsertOperations(
+  promotionId: number,
+  subjectIds: number[]
+): BatchItem<"sqlite">[] {
+  const db = getDb()
+  return chunkValues(subjectIds, 40).map((chunk) =>
+    db.insert(studentPromotionSubjects).values(
+      chunk.map((subjectId) => ({
+        promotionId,
+        subjectId,
+      }))
+    )
+  )
+}
+
+async function loadUnpaidBalances(userIds: string[]) {
+  const db = getDb()
+  const rows = (
+    await Promise.all(
+      chunkValues(userIds).map((ids) =>
+        db
+          .select({
+            userId: feeDues.userId,
+            balancePaise: sql<number>`coalesce(sum(case when ${feeDues.totalPaise} > ${feeDues.paidPaise} then ${feeDues.totalPaise} - ${feeDues.paidPaise} else 0 end), 0)`,
+          })
+          .from(feeDues)
+          .where(inArray(feeDues.userId, ids))
+          .groupBy(feeDues.userId)
+      )
+    )
+  ).flat()
+
+  return new Map(
+    rows.map((row) => [row.userId, Number(row.balancePaise)] as const)
+  )
+}
 
 export type YearEndDecision = "promote" | "repeat" | "graduate"
 export type YearEndPromotionStatus =
@@ -151,7 +198,6 @@ export type YearEndWorkspace = {
 export type StudentProgressionData = {
   status: "active" | "graduated" | "left"
   statusChangedAt: string | null
-  exitReason: string | null
   promotions: Array<
     YearEndPromotionInfo & {
       sourceYearLabel: string
@@ -237,55 +283,67 @@ async function loadHistories(
   if (userIds.length === 0) return result
 
   const db = getDb()
-  const enrollmentRows = await db
-    .select({
-      applicationId: enrollments.applicationId,
-      userId: enrollments.userId,
-      academicYearId: academicYears.id,
-      yearLabel: academicYears.label,
-      startDate: academicYears.startDate,
-      className: classes.name,
-      classSortOrder: classes.sortOrder,
-      sectionName: sections.name,
-      streamName: streams.name,
-      rollNumber: enrollments.rollNumber,
-    })
-    .from(enrollments)
-    .innerJoin(
-      academicYearClasses,
-      eq(enrollments.academicYearClassId, academicYearClasses.id)
+  const enrollmentRows = (
+    await Promise.all(
+      chunkValues(userIds).map((ids) =>
+        db
+          .select({
+            applicationId: enrollments.applicationId,
+            userId: enrollments.userId,
+            academicYearId: academicYears.id,
+            yearLabel: academicYears.label,
+            startDate: academicYears.startDate,
+            className: classes.name,
+            classSortOrder: classes.sortOrder,
+            sectionName: sections.name,
+            streamName: streams.name,
+            rollNumber: enrollments.rollNumber,
+          })
+          .from(enrollments)
+          .innerJoin(
+            academicYearClasses,
+            eq(enrollments.academicYearClassId, academicYearClasses.id)
+          )
+          .innerJoin(
+            academicYears,
+            eq(academicYearClasses.academicYearId, academicYears.id)
+          )
+          .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
+          .innerJoin(sections, eq(enrollments.sectionId, sections.id))
+          .leftJoin(streams, eq(enrollments.streamId, streams.id))
+          .where(inArray(enrollments.userId, ids))
+          .orderBy(desc(academicYears.startDate), asc(classes.sortOrder))
+          .limit(listLimit * 4)
+      )
     )
-    .innerJoin(
-      academicYears,
-      eq(academicYearClasses.academicYearId, academicYears.id)
-    )
-    .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
-    .innerJoin(sections, eq(enrollments.sectionId, sections.id))
-    .leftJoin(streams, eq(enrollments.streamId, streams.id))
-    .where(inArray(enrollments.userId, userIds))
-    .orderBy(desc(academicYears.startDate), asc(classes.sortOrder))
-    .limit(listLimit * 4)
+  )
+    .flat()
+    .slice(0, listLimit * 4)
 
   if (enrollmentRows.length === 0) return result
 
-  const subjectRows = await db
-    .select({
-      applicationId: enrollmentSubjects.applicationId,
-      id: subjects.id,
-      code: subjects.code,
-      name: subjects.name,
-      category: subjects.category,
-    })
-    .from(enrollmentSubjects)
-    .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
-    .where(
-      inArray(
-        enrollmentSubjects.applicationId,
-        enrollmentRows.map((row) => row.applicationId)
+  const historyApplicationIds = enrollmentRows.map((row) => row.applicationId)
+  const subjectRows = (
+    await Promise.all(
+      chunkValues(historyApplicationIds).map((ids) =>
+        db
+          .select({
+            applicationId: enrollmentSubjects.applicationId,
+            id: subjects.id,
+            code: subjects.code,
+            name: subjects.name,
+            category: subjects.category,
+          })
+          .from(enrollmentSubjects)
+          .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
+          .where(inArray(enrollmentSubjects.applicationId, ids))
+          .orderBy(asc(subjects.name))
+          .limit(listLimit * 16)
       )
     )
-    .orderBy(asc(subjects.name))
-    .limit(listLimit * 16)
+  )
+    .flat()
+    .slice(0, listLimit * 16)
 
   const subjectsByApplication = new Map<
     number,
@@ -376,20 +434,33 @@ async function loadSectionsByOffering(offeringIds: Array<number | null>) {
   if (ids.length === 0) return map
 
   const db = getDb()
-  const rows = await db
-    .select({
-      id: sections.id,
-      academicYearClassId: sections.academicYearClassId,
-      name: sections.name,
-      seatLimit: sections.seatLimit,
-      occupiedSeats: count(enrollments.applicationId),
-    })
-    .from(sections)
-    .leftJoin(enrollments, eq(enrollments.sectionId, sections.id))
-    .where(inArray(sections.academicYearClassId, ids))
-    .groupBy(sections.id)
-    .orderBy(asc(sections.name))
-    .limit(listLimit)
+  const rows = (
+    await Promise.all(
+      chunkValues(ids).map((chunk) =>
+        db
+          .select({
+            id: sections.id,
+            academicYearClassId: sections.academicYearClassId,
+            name: sections.name,
+            seatLimit: sections.seatLimit,
+            occupiedSeats: count(enrollments.applicationId),
+          })
+          .from(sections)
+          .leftJoin(enrollments, eq(enrollments.sectionId, sections.id))
+          .where(inArray(sections.academicYearClassId, chunk))
+          .groupBy(sections.id)
+          .orderBy(asc(sections.name))
+          .limit(listLimit)
+      )
+    )
+  )
+    .flat()
+    .sort(
+      (left, right) =>
+        left.name.localeCompare(right.name) ||
+        left.academicYearClassId - right.academicYearClassId
+    )
+    .slice(0, listLimit)
 
   for (const row of rows) {
     const list = map.get(row.academicYearClassId) ?? []
@@ -544,20 +615,28 @@ export async function getYearEndWorkspace(
   const applicationIds = studentRows.map((row) => row.applicationId)
   const userIds = Array.from(new Set(studentRows.map((row) => row.userId)))
 
-  const sourceSubjectRows = await db
-    .select({
-      applicationId: enrollmentSubjects.applicationId,
-      id: subjects.id,
-      code: subjects.code,
-      name: subjects.name,
-      category: subjects.category,
-      streamId: subjects.streamId,
-    })
-    .from(enrollmentSubjects)
-    .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
-    .where(inArray(enrollmentSubjects.applicationId, applicationIds))
-    .orderBy(asc(subjects.name))
-    .limit(listLimit * 4)
+  const sourceSubjectRows = (
+    await Promise.all(
+      chunkValues(applicationIds).map((ids) =>
+        db
+          .select({
+            applicationId: enrollmentSubjects.applicationId,
+            id: subjects.id,
+            code: subjects.code,
+            name: subjects.name,
+            category: subjects.category,
+            streamId: subjects.streamId,
+          })
+          .from(enrollmentSubjects)
+          .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
+          .where(inArray(enrollmentSubjects.applicationId, ids))
+          .orderBy(asc(subjects.name))
+          .limit(listLimit * 4)
+      )
+    )
+  )
+    .flat()
+    .slice(0, listLimit * 4)
 
   const sourceSubjectsByApplication = new Map<
     number,
@@ -649,9 +728,10 @@ export async function getYearEndWorkspace(
     .limit(listLimit)
 
   const promotionIds = promotionRows.map((row) => row.id)
-  const promotionSubjectRows =
-    promotionIds.length > 0
-      ? await db
+  const promotionSubjectRows = (
+    await Promise.all(
+      chunkValues(promotionIds).map((ids) =>
+        db
           .select({
             promotionId: studentPromotionSubjects.promotionId,
             id: subjects.id,
@@ -665,10 +745,14 @@ export async function getYearEndWorkspace(
             subjects,
             eq(studentPromotionSubjects.subjectId, subjects.id)
           )
-          .where(inArray(studentPromotionSubjects.promotionId, promotionIds))
+          .where(inArray(studentPromotionSubjects.promotionId, ids))
           .orderBy(asc(subjects.name))
           .limit(listLimit * 4)
-      : []
+      )
+    )
+  )
+    .flat()
+    .slice(0, listLimit * 4)
 
   const promotionSubjectsByPromotion = new Map<
     number,
@@ -686,26 +770,15 @@ export async function getYearEndWorkspace(
     promotionSubjectsByPromotion.set(subject.promotionId, list)
   }
 
-  const [balanceRows, histories, catalogs, sectionsByOffering] =
+  const [balancesByUser, histories, catalogs, sectionsByOffering] =
     await Promise.all([
-      db
-        .select({
-          userId: feeDues.userId,
-          balancePaise: sql<number>`coalesce(sum(${feeDues.totalPaise} - ${feeDues.paidPaise}), 0)`,
-        })
-        .from(feeDues)
-        .where(inArray(feeDues.userId, userIds))
-        .groupBy(feeDues.userId),
+      loadUnpaidBalances(userIds),
       loadHistories(userIds),
       loadCatalogs(promotionRows.map((row) => row.targetAcademicYearClassId)),
       loadSectionsByOffering(
         promotionRows.map((row) => row.targetAcademicYearClassId)
       ),
     ])
-
-  const balancesByUser = new Map(
-    balanceRows.map((row) => [row.userId, Number(row.balancePaise)])
-  )
 
   const promotionBySourceApplication = new Map<number, YearEndPromotionInfo>()
   for (const row of promotionRows) {
@@ -854,12 +927,21 @@ export async function applyYearEndDecisions(input: {
   targetYearId: number | null
   applicationIds: number[]
   decision: YearEndDecision
+  acknowledgeUnpaidBalance: boolean
   adminId: string
 }): Promise<ApplyDecisionsResult> {
   const db = getDb()
   const now = new Date().toISOString()
   const errors: string[] = []
   let applied = 0
+  const applicationIds = Array.from(new Set(input.applicationIds))
+
+  if (applicationIds.length > listLimit) {
+    return {
+      applied: 0,
+      errors: [`Select no more than ${listLimit} students at a time.`],
+    }
+  }
 
   const [sourceYear] = await db
     .select({
@@ -875,35 +957,43 @@ export async function applyYearEndDecisions(input: {
     return { applied: 0, errors: ["Select a valid source academic year."] }
   }
 
-  const sourceRows = await db
-    .select({
-      applicationId: enrollments.applicationId,
-      userId: enrollments.userId,
-      academicYearClassId: enrollments.academicYearClassId,
-      classId: classes.id,
-      className: classes.name,
-      sortOrder: classes.sortOrder,
-      streamId: enrollments.streamId,
-      streamName: streams.name,
-      studentName: users.name,
-      studentStatus: students.status,
-    })
-    .from(enrollments)
-    .innerJoin(students, eq(enrollments.userId, students.userId))
-    .innerJoin(users, eq(enrollments.userId, users.id))
-    .innerJoin(
-      academicYearClasses,
-      eq(enrollments.academicYearClassId, academicYearClasses.id)
-    )
-    .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
-    .leftJoin(streams, eq(enrollments.streamId, streams.id))
-    .where(
-      and(
-        eq(academicYearClasses.academicYearId, sourceYear.id),
-        inArray(enrollments.applicationId, input.applicationIds)
+  const sourceRows = (
+    await Promise.all(
+      chunkValues(applicationIds).map((ids) =>
+        db
+          .select({
+            applicationId: enrollments.applicationId,
+            userId: enrollments.userId,
+            academicYearClassId: enrollments.academicYearClassId,
+            classId: classes.id,
+            className: classes.name,
+            sortOrder: classes.sortOrder,
+            streamId: enrollments.streamId,
+            streamName: streams.name,
+            studentName: users.name,
+            studentStatus: students.status,
+          })
+          .from(enrollments)
+          .innerJoin(students, eq(enrollments.userId, students.userId))
+          .innerJoin(users, eq(enrollments.userId, users.id))
+          .innerJoin(
+            academicYearClasses,
+            eq(enrollments.academicYearClassId, academicYearClasses.id)
+          )
+          .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
+          .leftJoin(streams, eq(enrollments.streamId, streams.id))
+          .where(
+            and(
+              eq(academicYearClasses.academicYearId, sourceYear.id),
+              inArray(enrollments.applicationId, ids)
+            )
+          )
+          .limit(listLimit)
       )
     )
-    .limit(listLimit)
+  )
+    .flat()
+    .slice(0, listLimit)
 
   const sourceByApplication = new Map(
     sourceRows.map((row) => [row.applicationId, row])
@@ -916,28 +1006,28 @@ export async function applyYearEndDecisions(input: {
     targetOfferings,
     laterEnrollmentRows,
   ] = await Promise.all([
-    input.applicationIds.length > 0
-      ? db
+    Promise.all(
+      chunkValues(applicationIds).map((ids) =>
+        db
           .select()
           .from(studentPromotions)
-          .where(
-            inArray(studentPromotions.sourceApplicationId, input.applicationIds)
-          )
+          .where(inArray(studentPromotions.sourceApplicationId, ids))
           .limit(listLimit)
-      : Promise.resolve([]),
-    input.applicationIds.length > 0
-      ? db
+      )
+    ).then((rows) => rows.flat().slice(0, listLimit)),
+    Promise.all(
+      chunkValues(applicationIds).map((ids) =>
+        db
           .select({
             applicationId: enrollmentSubjects.applicationId,
             code: subjects.code,
           })
           .from(enrollmentSubjects)
           .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
-          .where(
-            inArray(enrollmentSubjects.applicationId, input.applicationIds)
-          )
+          .where(inArray(enrollmentSubjects.applicationId, ids))
           .limit(listLimit * 4)
-      : Promise.resolve([]),
+      )
+    ).then((rows) => rows.flat().slice(0, listLimit * 4)),
     input.targetYearId !== null
       ? db
           .select({
@@ -953,8 +1043,9 @@ export async function applyYearEndDecisions(input: {
           .orderBy(asc(classes.sortOrder))
           .limit(listLimit)
       : Promise.resolve([]),
-    userIds.length > 0
-      ? db
+    Promise.all(
+      chunkValues(userIds).map((ids) =>
+        db
           .select({ userId: enrollments.userId })
           .from(enrollments)
           .innerJoin(
@@ -967,12 +1058,13 @@ export async function applyYearEndDecisions(input: {
           )
           .where(
             and(
-              inArray(enrollments.userId, userIds),
+              inArray(enrollments.userId, ids),
               gt(academicYears.startDate, sourceYear.startDate)
             )
           )
           .limit(listLimit)
-      : Promise.resolve([]),
+      )
+    ).then((rows) => rows.flat().slice(0, listLimit)),
   ])
 
   const existingBySource = new Map(
@@ -991,6 +1083,37 @@ export async function applyYearEndDecisions(input: {
   const laterEnrollmentUserIds = new Set(
     laterEnrollmentRows.map((row) => row.userId)
   )
+  const balancesByUser =
+    input.decision === "graduate"
+      ? await loadUnpaidBalances(userIds)
+      : new Map<string, number>()
+
+  if (
+    input.decision === "graduate" &&
+    input.acknowledgeUnpaidBalance !== true
+  ) {
+    const balancesToAcknowledge = sourceRows
+      .filter(
+        (row) =>
+          row.studentStatus === "active" &&
+          existingBySource.get(row.applicationId)?.status !== "placed" &&
+          existingBySource.get(row.applicationId)?.status !== "graduated" &&
+          !laterEnrollmentUserIds.has(row.userId) &&
+          (balancesByUser.get(row.userId) ?? 0) > 0
+      )
+      .map(
+        (row) =>
+          `${row.studentName} (${formatInr(balancesByUser.get(row.userId) ?? 0)})`
+      )
+    if (balancesToAcknowledge.length > 0) {
+      return {
+        applied: 0,
+        errors: [
+          `Graduation requires acknowledgement of all-year unpaid balances. Review: ${balancesToAcknowledge.join("; ")}.`,
+        ],
+      }
+    }
+  }
 
   if (input.decision !== "graduate" && input.targetYearId === null) {
     return {
@@ -1014,7 +1137,7 @@ export async function applyYearEndDecisions(input: {
     }
   }
 
-  for (const applicationId of input.applicationIds) {
+  for (const applicationId of applicationIds) {
     const source = sourceByApplication.get(applicationId)
     if (!source) {
       errors.push(
@@ -1024,8 +1147,26 @@ export async function applyYearEndDecisions(input: {
     }
 
     const existing = existingBySource.get(source.applicationId)
-    if (existing?.status === "placed") {
-      errors.push(`${source.studentName} already has a placed year-end record.`)
+    const [currentStudent] = await db
+      .select({ status: students.status })
+      .from(students)
+      .where(eq(students.userId, source.userId))
+      .limit(1)
+    if (!currentStudent) {
+      errors.push(`${source.studentName} no longer has a student record.`)
+      continue
+    }
+    if (currentStudent.status !== "active") {
+      errors.push(
+        `${source.studentName} is marked ${currentStudent.status}; only active students can receive a year-end decision.`
+      )
+      continue
+    }
+
+    if (existing?.status === "placed" || existing?.status === "graduated") {
+      errors.push(
+        `${source.studentName} already has a completed year-end record.`
+      )
       continue
     }
 
@@ -1083,22 +1224,20 @@ export async function applyYearEndDecisions(input: {
         ops.push(
           db
             .update(students)
-            .set({ status: "graduated", statusChangedAt: now })
-            .where(eq(students.userId, source.userId))
+            .set({
+              status: "graduated",
+              statusChangedAt: getTodayIsoDateIst(),
+            })
+            .where(
+              and(
+                eq(students.userId, source.userId),
+                eq(students.status, "active")
+              )
+            )
         )
         const [firstOperation, ...remaining] = ops
         await db.batch([firstOperation, ...remaining])
         applied += 1
-        continue
-      }
-
-      if (
-        source.studentStatus !== "active" &&
-        existing?.decision !== "graduate"
-      ) {
-        errors.push(
-          `${source.studentName} is marked ${source.studentStatus}; only active students can be promoted or repeated.`
-        )
         continue
       }
 
@@ -1168,31 +1307,12 @@ export async function applyYearEndDecisions(input: {
             .delete(studentPromotionSubjects)
             .where(eq(studentPromotionSubjects.promotionId, existing.id))
         )
-        if (prefill.subjectIds.length > 0) {
-          ops.push(
-            db.insert(studentPromotionSubjects).values(
-              prefill.subjectIds.map((subjectId) => ({
-                promotionId: existing.id,
-                subjectId,
-              }))
-            )
+        ops.push(
+          ...promotionSubjectInsertOperations(
+            existing.id,
+            prefill.subjectIds
           )
-        }
-        if (
-          source.studentStatus !== "active" ||
-          existing.decision === "graduate"
-        ) {
-          ops.push(
-            db
-              .update(students)
-              .set({
-                status: "active",
-                statusChangedAt: null,
-                exitReason: null,
-              })
-              .where(eq(students.userId, source.userId))
-          )
-        }
+        )
       } else {
         const [inserted] = await db
           .insert(studentPromotions)
@@ -1209,13 +1329,17 @@ export async function applyYearEndDecisions(input: {
         if (!inserted) {
           throw new Error("The year-end record could not be saved.")
         }
-        if (prefill.subjectIds.length > 0) {
-          await db.insert(studentPromotionSubjects).values(
-            prefill.subjectIds.map((subjectId) => ({
-              promotionId: inserted.id,
-              subjectId,
-            }))
-          )
+        const subjectOps = promotionSubjectInsertOperations(
+          inserted.id,
+          prefill.subjectIds
+        )
+        const [firstSubjectOperation, ...remainingSubjectOperations] =
+          subjectOps
+        if (firstSubjectOperation) {
+          await db.batch([
+            firstSubjectOperation,
+            ...remainingSubjectOperations,
+          ])
         }
       }
 
@@ -1324,16 +1448,9 @@ export async function saveStudentPromotionChoices(input: {
       })
       .where(eq(studentPromotions.id, promotion.id)),
   ]
-  if (uniqueSubjectIds.length > 0) {
-    ops.push(
-      db.insert(studentPromotionSubjects).values(
-        uniqueSubjectIds.map((subjectId) => ({
-          promotionId: promotion.id,
-          subjectId,
-        }))
-      )
-    )
-  }
+  ops.push(
+    ...promotionSubjectInsertOperations(promotion.id, uniqueSubjectIds)
+  )
   const [firstOperation, ...remaining] = ops
   await db.batch([firstOperation, ...remaining])
 
@@ -1358,8 +1475,10 @@ export async function approveStudentPromotionChoices(
       status: studentPromotions.status,
       targetAcademicYearClassId: studentPromotions.targetAcademicYearClassId,
       targetStreamId: studentPromotions.targetStreamId,
+      studentStatus: students.status,
     })
     .from(studentPromotions)
+    .innerJoin(students, eq(studentPromotions.userId, students.userId))
     .where(eq(studentPromotions.id, promotionId))
     .limit(1)
 
@@ -1368,6 +1487,12 @@ export async function approveStudentPromotionChoices(
   }
   if (promotion.decision === "graduate" || promotion.status === "graduated") {
     return { ok: false, error: "This student is marked for graduation." }
+  }
+  if (promotion.studentStatus !== "active") {
+    return {
+      ok: false,
+      error: "Only active students can have progression choices approved.",
+    }
   }
   if (promotion.status === "placed") {
     return { ok: false, error: "This student is already placed." }
@@ -1406,15 +1531,29 @@ export async function approveStudentPromotionChoices(
     }
   }
 
-  await db
+  const updated = await db
     .update(studentPromotions)
     .set({ status: "choice_approved", updatedAt: new Date().toISOString() })
     .where(
       and(
         eq(studentPromotions.id, promotion.id),
-        eq(studentPromotions.status, "choice_submitted")
+        eq(studentPromotions.status, "choice_submitted"),
+        sql`exists (
+          select 1 from ${students} st
+          where st.user_id = ${studentPromotions.userId}
+            and st.status = 'active'
+        )`
       )
     )
+    .returning({ id: studentPromotions.id })
+
+  if (updated.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Only active students with submitted choices can have choices approved.",
+    }
+  }
 
   return { ok: true, message: "Progression choices approved." }
 }
@@ -1818,23 +1957,27 @@ async function loadPromotionInfoForUser(userId: string): Promise<
   const promotionIds = rows.map((row) => row.id)
   const [promotionSubjectRows, catalogs, sectionsByOffering] =
     await Promise.all([
-      db
-        .select({
-          promotionId: studentPromotionSubjects.promotionId,
-          id: subjects.id,
-          code: subjects.code,
-          name: subjects.name,
-          category: subjects.category,
-          streamId: subjects.streamId,
-        })
-        .from(studentPromotionSubjects)
-        .innerJoin(
-          subjects,
-          eq(studentPromotionSubjects.subjectId, subjects.id)
+      Promise.all(
+        chunkValues(promotionIds).map((ids) =>
+          db
+            .select({
+              promotionId: studentPromotionSubjects.promotionId,
+              id: subjects.id,
+              code: subjects.code,
+              name: subjects.name,
+              category: subjects.category,
+              streamId: subjects.streamId,
+            })
+            .from(studentPromotionSubjects)
+            .innerJoin(
+              subjects,
+              eq(studentPromotionSubjects.subjectId, subjects.id)
+            )
+            .where(inArray(studentPromotionSubjects.promotionId, ids))
+            .orderBy(asc(subjects.name))
+            .limit(listLimit * 4)
         )
-        .where(inArray(studentPromotionSubjects.promotionId, promotionIds))
-        .orderBy(asc(subjects.name))
-        .limit(listLimit * 4),
+      ).then((rows) => rows.flat().slice(0, listLimit * 4)),
       loadCatalogs(rows.map((row) => row.targetAcademicYearClassId)),
       loadSectionsByOffering(rows.map((row) => row.targetAcademicYearClassId)),
     ])
@@ -1892,7 +2035,6 @@ export async function getStudentProgressionData(
     .select({
       status: students.status,
       statusChangedAt: students.statusChangedAt,
-      exitReason: students.exitReason,
     })
     .from(students)
     .where(eq(students.userId, userId))
@@ -1906,7 +2048,6 @@ export async function getStudentProgressionData(
   return {
     status: studentRow?.status ?? "active",
     statusChangedAt: studentRow?.statusChangedAt ?? null,
-    exitReason: studentRow?.exitReason ?? null,
     promotions,
     history,
   }

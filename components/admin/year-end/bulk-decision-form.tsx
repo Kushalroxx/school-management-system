@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 
 import { applyPromotionDecisionsAction } from "@/app/actions/year-end"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,9 @@ export function BulkDecisionForm({
   targetYearId: number | null
   disabled?: boolean
 }) {
+  const [decision, setDecision] = useState<"promote" | "repeat" | "graduate">(
+    "promote"
+  )
   const [state, formAction, pending] = useActionState<
     YearEndActionState,
     FormData
@@ -35,7 +38,17 @@ export function BulkDecisionForm({
         Decision for selected students
         <select
           className="h-10 w-full rounded-lg border bg-background px-3 font-normal"
-          defaultValue="promote"
+          onChange={(event) => {
+            const value = event.currentTarget.value
+            if (
+              value === "promote" ||
+              value === "repeat" ||
+              value === "graduate"
+            ) {
+              setDecision(value)
+            }
+          }}
+          value={decision}
           name="decision"
         >
           <option value="promote">Promote to next class</option>
@@ -43,6 +56,20 @@ export function BulkDecisionForm({
           <option value="graduate">Graduate</option>
         </select>
       </label>
+      {decision === "graduate" ? (
+        <label className="flex items-start gap-2 text-xs text-muted-foreground sm:max-w-sm">
+          <input
+            className="mt-0.5"
+            name="acknowledgeUnpaidBalance"
+            type="checkbox"
+            value="true"
+          />
+          <span>
+            I reviewed the selected students&apos; all-year balances shown in
+            the table and acknowledge any unpaid amounts.
+          </span>
+        </label>
+      ) : null}
       <Button disabled={pending || disabled} type="submit">
         {pending ? "Applying..." : "Apply to selected"}
       </Button>

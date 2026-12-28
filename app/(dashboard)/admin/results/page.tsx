@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button"
 import { requireRole } from "@/lib/auth/session"
 import { formatGradeScale } from "@/lib/grading"
 import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
+import {
   getExamResultWorkspace,
   getResultExams,
 } from "@/lib/services/results"
@@ -271,7 +275,15 @@ export default async function AdminResultsPage({
                           </td>
                           <td className="py-3">{row.sectionName}</td>
                           <td className="py-3">{row.rollNumber}</td>
-                          <td className="py-3">{row.studentName}</td>
+                          <td className="py-3">
+                            <p>{row.studentName}</p>
+                            {row.studentStatus !== "active" ? (
+                              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                                {getStatusLabel(row.studentStatus)} ·{" "}
+                                {formatStatusDate(row.statusChangedAt)}
+                              </p>
+                            ) : null}
+                          </td>
                           <td className="py-3">
                             <Link
                               className="text-sm font-medium text-primary hover:underline"
@@ -346,6 +358,12 @@ export default async function AdminResultsPage({
                             <p className="text-xs text-muted-foreground">
                               {preview.studentNumber}
                             </p>
+                            {preview.studentStatus !== "active" ? (
+                              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                                {getStatusLabel(preview.studentStatus)} ·{" "}
+                                {formatStatusDate(preview.statusChangedAt)}
+                              </p>
+                            ) : null}
                           </td>
                           <td className="py-3">{preview.sectionName}</td>
                           <td className="py-3">{preview.subjectCount}</td>

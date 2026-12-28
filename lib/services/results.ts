@@ -28,6 +28,7 @@ import {
   subjects,
   users,
 } from "@/lib/db/schema"
+import { normalizeStatusDateToIst } from "@/lib/studentLifecycle/format"
 
 const listLimit = 200
 const insertChunkSize = 8
@@ -75,6 +76,8 @@ export type StudentResultPreview = {
   studentNumber: string
   studentName: string
   sectionName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   totalScore: number
   totalMaxMarks: number
   percentage: number
@@ -93,6 +96,8 @@ export type MissingMarkRow = {
   applicationId: number
   rollNumber: string
   studentName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
 }
 
 export type ResultPublicationInfo = {
@@ -215,6 +220,8 @@ export async function getExamResultWorkspace(
         studentName: users.name,
         sectionId: enrollments.sectionId,
         sectionName: sections.name,
+        studentStatus: students.status,
+        statusChangedAt: students.statusChangedAt,
       })
       .from(enrollments)
       .innerJoin(users, eq(enrollments.userId, users.id))
@@ -249,6 +256,10 @@ export async function getExamResultWorkspace(
           .from(marks)
           .where(inArray(marks.paperId, paperIds))
       : []
+  const publishedRows = await db
+    .select({ applicationId: studentResults.applicationId })
+    .from(studentResults)
+    .where(eq(studentResults.examId, examId))
 
   const [publicationPublisher] = exam.publishedBy
     ? await db
@@ -275,10 +286,40 @@ export async function getExamResultWorkspace(
     }
   }
 
+  const markedApplications = new Set(
+    markRows.map((mark) => mark.applicationId)
+  )
+  const publishedApplications = new Set(
+    publishedRows.map((row) => row.applicationId)
+  )
+  const firstExamDate = paperRows.reduce<string | null>(
+    (earliest, paper) =>
+      earliest === null || paper.examDate < earliest ? paper.examDate : earliest,
+    null
+  )
+  const normalizedFirstExamDate = normalizeStatusDateToIst(firstExamDate)
+
+  function isEligibleForExam(student: (typeof enrolledRows)[number]) {
+    if (student.studentStatus === "active") return true
+    if (
+      markedApplications.has(student.applicationId) ||
+      publishedApplications.has(student.applicationId)
+    ) {
+      return true
+    }
+    const statusDate = normalizeStatusDateToIst(student.statusChangedAt)
+    return (
+      statusDate !== null &&
+      normalizedFirstExamDate !== null &&
+      statusDate >= normalizedFirstExamDate
+    )
+  }
+
   const previews: StudentResultPreview[] = []
   const missingMarks: MissingMarkRow[] = []
 
   for (const student of enrolledRows) {
+    if (!isEligibleForExam(student)) continue
     const chosenSubjectIds = choicesByApplication.get(student.applicationId)
     if (!chosenSubjectIds || chosenSubjectIds.size === 0) {
       continue
@@ -300,6 +341,12 @@ export async function getExamResultWorkspace(
       const mark = marksByKey.get(`${paper.id}:${student.applicationId}`)
       if (!mark) {
         allPresent = false
+        if (
+          student.studentStatus !== "active" &&
+          publishedApplications.has(student.applicationId)
+        ) {
+          continue
+        }
         missingMarks.push({
           paperId: paper.id,
           subjectCode: paper.subjectCode,
@@ -309,6 +356,8 @@ export async function getExamResultWorkspace(
           applicationId: student.applicationId,
           rollNumber: student.rollNumber,
           studentName: student.studentName,
+          studentStatus: student.studentStatus,
+          statusChangedAt: student.statusChangedAt,
         })
         continue
       }
@@ -358,6 +407,8 @@ export async function getExamResultWorkspace(
       studentNumber: student.studentNumber,
       studentName: student.studentName,
       sectionName: student.sectionName,
+      studentStatus: student.studentStatus,
+      statusChangedAt: student.statusChangedAt,
       totalScore,
       totalMaxMarks,
       percentage,
@@ -457,10 +508,6 @@ export async function publishExamResults(
 
   const operations: BatchItem<"sqlite">[] = [
     db
-      .delete(studentResultSubjects)
-      .where(eq(studentResultSubjects.examId, examId)),
-    db.delete(studentResults).where(eq(studentResults.examId, examId)),
-    db
       .insert(resultPublications)
       .values({
         examId,
@@ -479,6 +526,34 @@ export async function publishExamResults(
         },
       }),
   ]
+
+  const applicationIds = workspace.previews.map(
+    (preview) => preview.applicationId
+  )
+  for (let index = 0; index < applicationIds.length; index += 80) {
+    const applicationIdChunk = applicationIds.slice(index, index + 80)
+    operations.unshift(
+      db
+        .delete(studentResultSubjects)
+        .where(
+          and(
+            eq(studentResultSubjects.examId, examId),
+            inArray(
+              studentResultSubjects.applicationId,
+              applicationIdChunk
+            )
+          )
+        ),
+      db
+        .delete(studentResults)
+        .where(
+          and(
+            eq(studentResults.examId, examId),
+            inArray(studentResults.applicationId, applicationIdChunk)
+          )
+        )
+    )
+  }
 
   const resultValues = workspace.previews.map((preview) => ({
     examId,
@@ -754,7 +829,14 @@ export async function getExamResultPendingSummaries(): Promise<
   const examRows = await getResultExams()
   if (examRows.length === 0) return []
 
-  const [paperRows, choiceRows, markRows, enrollmentRows, publicationRows] =
+  const [
+    paperRows,
+    choiceRows,
+    markRows,
+    enrollmentRows,
+    resultRows,
+    publicationRows,
+  ] =
     await Promise.all([
       db
         .select({
@@ -762,6 +844,7 @@ export async function getExamResultPendingSummaries(): Promise<
           examId: papers.examId,
           academicYearClassId: papers.academicYearClassId,
           subjectId: papers.subjectId,
+          examDate: papers.examDate,
         })
         .from(papers),
       db
@@ -782,8 +865,17 @@ export async function getExamResultPendingSummaries(): Promise<
         .select({
           applicationId: enrollments.applicationId,
           academicYearClassId: enrollments.academicYearClassId,
+          status: students.status,
+          statusChangedAt: students.statusChangedAt,
         })
-        .from(enrollments),
+        .from(enrollments)
+        .innerJoin(students, eq(enrollments.userId, students.userId)),
+      db
+        .select({
+          examId: studentResults.examId,
+          applicationId: studentResults.applicationId,
+        })
+        .from(studentResults),
       db
         .select({
           examId: resultPublications.examId,
@@ -795,12 +887,11 @@ export async function getExamResultPendingSummaries(): Promise<
   const publicationUpdatedByExam = new Map(
     publicationRows.map((row) => [row.examId, row.updatedAt])
   )
-  const enrolledByOffering = new Map<number, Set<number>>()
+  const enrolledByOffering = new Map<number, typeof enrollmentRows>()
   for (const enrollment of enrollmentRows) {
-    const set =
-      enrolledByOffering.get(enrollment.academicYearClassId) ?? new Set<number>()
-    set.add(enrollment.applicationId)
-    enrolledByOffering.set(enrollment.academicYearClassId, set)
+    const rows = enrolledByOffering.get(enrollment.academicYearClassId) ?? []
+    rows.push(enrollment)
+    enrolledByOffering.set(enrollment.academicYearClassId, rows)
   }
 
   const markedKeys = new Set(
@@ -808,13 +899,24 @@ export async function getExamResultPendingSummaries(): Promise<
   )
   const latestMarkUpdatedByExam = new Map<number, string>()
   const paperExamById = new Map(paperRows.map((paper) => [paper.id, paper.examId]))
+  const markedApplicationsByExam = new Map<number, Set<number>>()
   for (const mark of markRows) {
     const examId = paperExamById.get(mark.paperId)
     if (!examId) continue
+    const applications = markedApplicationsByExam.get(examId) ?? new Set<number>()
+    applications.add(mark.applicationId)
+    markedApplicationsByExam.set(examId, applications)
     const current = latestMarkUpdatedByExam.get(examId)
     if (!current || mark.updatedAt > current) {
       latestMarkUpdatedByExam.set(examId, mark.updatedAt)
     }
+  }
+  const publishedApplicationsByExam = new Map<number, Set<number>>()
+  for (const result of resultRows) {
+    const applications =
+      publishedApplicationsByExam.get(result.examId) ?? new Set<number>()
+    applications.add(result.applicationId)
+    publishedApplicationsByExam.set(result.examId, applications)
   }
 
   const summaries: ExamResultPendingSummary[] = []
@@ -822,8 +924,44 @@ export async function getExamResultPendingSummaries(): Promise<
     const offeringPapers = paperRows.filter((paper) => paper.examId === exam.id)
     if (offeringPapers.length === 0) continue
 
-    const enrolledApplications = enrolledByOffering.get(exam.academicYearClassId)
-    if (!enrolledApplications || enrolledApplications.size === 0) continue
+    const enrolledStudents = enrolledByOffering.get(exam.academicYearClassId)
+    if (!enrolledStudents || enrolledStudents.length === 0) continue
+
+    const firstPaperDate = offeringPapers.reduce<string | null>(
+      (earliest, paper) =>
+        earliest === null || paper.examDate < earliest
+          ? paper.examDate
+          : earliest,
+      null
+    )
+    const normalizedFirstPaperDate =
+      normalizeStatusDateToIst(firstPaperDate)
+    const markedApplications =
+      markedApplicationsByExam.get(exam.id) ?? new Set<number>()
+    const publishedApplications =
+      publishedApplicationsByExam.get(exam.id) ?? new Set<number>()
+    const enrolledApplications = new Set(
+      enrolledStudents
+        .filter((student) => {
+          if (student.status === "active") return true
+          if (
+            markedApplications.has(student.applicationId) ||
+            publishedApplications.has(student.applicationId)
+          ) {
+            return true
+          }
+          const statusDate = normalizeStatusDateToIst(
+            student.statusChangedAt
+          )
+          return (
+            statusDate !== null &&
+            normalizedFirstPaperDate !== null &&
+            statusDate >= normalizedFirstPaperDate
+          )
+        })
+        .map((student) => student.applicationId)
+    )
+    if (enrolledApplications.size === 0) continue
 
     const offeringChoices = choiceRows.filter(
       (choice) =>

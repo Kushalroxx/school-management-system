@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm"
 import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
@@ -19,6 +19,15 @@ import {
   subjects,
   users,
 } from "@/lib/db/schema"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
+
+function chunkIds(values: number[], size = 80): number[][] {
+  const chunks: number[][] = []
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size))
+  }
+  return chunks
+}
 
 export type AdmitCardPaper = {
   paperId: number
@@ -192,36 +201,49 @@ async function getSelectedPapersByApplication(
   if (applicationIds.length === 0) return byApp
 
   const db = getDb()
-  const rows = await db
-    .select({
-      applicationId: enrollmentSubjects.applicationId,
-      paperId: papers.id,
-      subjectId: subjects.id,
-      subjectCode: subjects.code,
-      subjectName: subjects.name,
-      category: subjects.category,
-      examDate: papers.examDate,
-      startTime: papers.startTime,
-      endTime: papers.endTime,
-      maxMarks: papers.maxMarks,
-    })
-    .from(papers)
-    .innerJoin(
-      enrollmentSubjects,
-      and(
-        eq(enrollmentSubjects.academicYearClassId, papers.academicYearClassId),
-        eq(enrollmentSubjects.subjectId, papers.subjectId),
-        inArray(enrollmentSubjects.applicationId, applicationIds)
+  const rows = (
+    await Promise.all(
+      chunkIds(applicationIds).map((ids) =>
+        db
+          .select({
+            applicationId: enrollmentSubjects.applicationId,
+            paperId: papers.id,
+            subjectId: subjects.id,
+            subjectCode: subjects.code,
+            subjectName: subjects.name,
+            category: subjects.category,
+            examDate: papers.examDate,
+            startTime: papers.startTime,
+            endTime: papers.endTime,
+            maxMarks: papers.maxMarks,
+          })
+          .from(papers)
+          .innerJoin(
+            enrollmentSubjects,
+            and(
+              eq(
+                enrollmentSubjects.academicYearClassId,
+                papers.academicYearClassId
+              ),
+              eq(enrollmentSubjects.subjectId, papers.subjectId),
+              inArray(enrollmentSubjects.applicationId, ids)
+            )
+          )
+          .innerJoin(subjects, eq(papers.subjectId, subjects.id))
+          .where(
+            and(
+              eq(papers.examId, examId),
+              eq(papers.academicYearClassId, academicYearClassId)
+            )
+          )
+          .orderBy(
+            asc(papers.examDate),
+            asc(papers.startTime),
+            asc(subjects.code)
+          )
       )
     )
-    .innerJoin(subjects, eq(papers.subjectId, subjects.id))
-    .where(
-      and(
-        eq(papers.examId, examId),
-        eq(papers.academicYearClassId, academicYearClassId)
-      )
-    )
-    .orderBy(asc(papers.examDate), asc(papers.startTime), asc(subjects.code))
+  ).flat()
 
   for (const row of rows) {
     const bucket = byApp.get(row.applicationId) ?? []
@@ -268,13 +290,15 @@ export async function getStudentAdmitCardsList(userId: string) {
       academicYearClasses,
       eq(enrollments.academicYearClassId, academicYearClasses.id)
     )
+    .innerJoin(students, eq(enrollments.userId, students.userId))
     .innerJoin(classes, eq(academicYearClasses.classId, classes.id))
     .innerJoin(sections, eq(enrollments.sectionId, sections.id))
     .leftJoin(streams, eq(enrollments.streamId, streams.id))
     .where(
       and(
         eq(enrollments.userId, userId),
-        eq(academicYearClasses.academicYearId, activeYear.id)
+        eq(academicYearClasses.academicYearId, activeYear.id),
+        eq(students.status, "active")
       )
     )
     .limit(1)
@@ -312,38 +336,49 @@ export async function getStudentAdmitCardsList(userId: string) {
       })
       .from(feeDues)
       .where(eq(feeDues.applicationId, enrollment.applicationId)),
-    db
-      .select({
-        examId: admitCardExceptions.examId,
-        status: admitCardExceptions.status,
-        reason: admitCardExceptions.reason,
-        decisionNote: admitCardExceptions.decisionNote,
-        reviewedAt: admitCardExceptions.reviewedAt,
-        updatedAt: admitCardExceptions.updatedAt,
-      })
-      .from(admitCardExceptions)
-      .where(
-        and(
-          eq(admitCardExceptions.applicationId, enrollment.applicationId),
-          inArray(admitCardExceptions.examId, examIds)
-        )
-      ),
-    db
-      .select({
-        examId: papers.examId,
-        examDate: papers.examDate,
-      })
-      .from(papers)
-      .innerJoin(
-        enrollmentSubjects,
-        and(
-          eq(enrollmentSubjects.applicationId, enrollment.applicationId),
-          eq(enrollmentSubjects.academicYearClassId, papers.academicYearClassId),
-          eq(enrollmentSubjects.subjectId, papers.subjectId)
-        )
+    Promise.all(
+      chunkIds(examIds).map((ids) =>
+        db
+          .select({
+            examId: admitCardExceptions.examId,
+            status: admitCardExceptions.status,
+            reason: admitCardExceptions.reason,
+            decisionNote: admitCardExceptions.decisionNote,
+            reviewedAt: admitCardExceptions.reviewedAt,
+            updatedAt: admitCardExceptions.updatedAt,
+          })
+          .from(admitCardExceptions)
+          .where(
+            and(
+              eq(admitCardExceptions.applicationId, enrollment.applicationId),
+              inArray(admitCardExceptions.examId, ids)
+            )
+          )
       )
-      .where(inArray(papers.examId, examIds))
-      .orderBy(asc(papers.examDate)),
+    ).then((rows) => rows.flat()),
+    Promise.all(
+      chunkIds(examIds).map((ids) =>
+        db
+          .select({
+            examId: papers.examId,
+            examDate: papers.examDate,
+          })
+          .from(papers)
+          .innerJoin(
+            enrollmentSubjects,
+            and(
+              eq(enrollmentSubjects.applicationId, enrollment.applicationId),
+              eq(
+                enrollmentSubjects.academicYearClassId,
+                papers.academicYearClassId
+              ),
+              eq(enrollmentSubjects.subjectId, papers.subjectId)
+            )
+          )
+          .where(inArray(papers.examId, ids))
+          .orderBy(asc(papers.examDate))
+      )
+    ).then((rows) => rows.flat()),
   ])
 
   const dueBySemester = new Map(dueRows.map((d) => [d.semester, d] as const))
@@ -449,7 +484,8 @@ export async function getStudentPrintableAdmitCard(
     .where(
       and(
         eq(enrollments.userId, userId),
-        eq(enrollments.academicYearClassId, examRow.academicYearClassId)
+        eq(enrollments.academicYearClassId, examRow.academicYearClassId),
+        eq(students.status, "active")
       )
     )
     .limit(1)
@@ -579,7 +615,7 @@ export async function getAdminAdmitCardOptions(): Promise<{
     exams: examRows.map((e) => ({
       ...e,
       academicYearLabel: activeYear.label,
-      label: `Class ${e.className} — Semester ${e.semester}`,
+      label: `${formatClassLabel(e.className)} — Semester ${e.semester}`,
     })),
     sections: sectionRows,
   }
@@ -635,7 +671,8 @@ export async function getAdminSectionAdmitCards(
 
   if (!sectionRow) return null
 
-  const enrolledRows = await db
+  const [enrolledRows, [inactiveCountRow]] = await Promise.all([
+    db
     .select({
       applicationId: enrollments.applicationId,
       userId: enrollments.userId,
@@ -667,20 +704,37 @@ export async function getAdminSectionAdmitCards(
         eq(students.status, "active")
       )
     )
-    .orderBy(asc(enrollments.rollNumber), asc(users.name))
+    .orderBy(asc(enrollments.rollNumber), asc(users.name)),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(enrollments)
+      .innerJoin(students, eq(enrollments.userId, students.userId))
+      .where(
+        and(
+          eq(enrollments.sectionId, sectionId),
+          eq(enrollments.academicYearClassId, examRow.academicYearClassId),
+          ne(students.status, "active")
+        )
+      ),
+  ])
+  const inactiveStudentCount = Number(inactiveCountRow?.count ?? 0)
 
   const appIds = enrolledRows.map((r) => r.applicationId)
   if (appIds.length === 0) {
     return {
       exam: examRow,
       section: sectionRow,
+      inactiveStudentCount,
       rows: [] as AdminAdmitCardStudentRow[],
       printableCards: [] as PrintableAdmitCardData[],
     }
   }
 
+  const appIdChunks = chunkIds(appIds)
   const [dueRows, exceptionRows, papersMap] = await Promise.all([
-    db
+    Promise.all(
+      appIdChunks.map((ids) =>
+        db
       .select({
         applicationId: feeDues.applicationId,
         totalPaise: feeDues.totalPaise,
@@ -690,12 +744,15 @@ export async function getAdminSectionAdmitCards(
       .from(feeDues)
       .where(
         and(
-          inArray(feeDues.applicationId, appIds),
+          inArray(feeDues.applicationId, ids),
           eq(feeDues.semester, examRow.semester)
         )
-      ),
-    db
-      .select({
+      )
+      )
+    ).then((rows) => rows.flat()),
+    Promise.all(
+      appIdChunks.map((ids) =>
+        db.select({
         applicationId: admitCardExceptions.applicationId,
         status: admitCardExceptions.status,
         reason: admitCardExceptions.reason,
@@ -707,9 +764,11 @@ export async function getAdminSectionAdmitCards(
       .where(
         and(
           eq(admitCardExceptions.examId, examRow.examId),
-          inArray(admitCardExceptions.applicationId, appIds)
+          inArray(admitCardExceptions.applicationId, ids)
         )
-      ),
+      )
+      )
+    ).then((rows) => rows.flat()),
     getSelectedPapersByApplication(
       examRow.examId,
       examRow.academicYearClassId,
@@ -777,6 +836,7 @@ export async function getAdminSectionAdmitCards(
   return {
     exam: examRow,
     section: sectionRow,
+    inactiveStudentCount,
     rows,
     printableCards,
   }

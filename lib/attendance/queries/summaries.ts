@@ -9,6 +9,8 @@ import {
 import {
   getActiveAttendanceAcademicYear,
   getAttendanceSections,
+  isAttendancePeriodEligible,
+  isAttendanceRosterEligible,
   getTodayIsoDate,
   type AttendanceActor,
 } from "./shared"
@@ -18,6 +20,8 @@ export type DailyStudentRow = {
   rollNumber: string
   studentNumber: string
   studentName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   status: "present" | "absent"
 }
 
@@ -26,6 +30,8 @@ export type MonthlyStudentRow = {
   rollNumber: string
   studentNumber: string
   studentName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   presentDays: number
   absentDays: number
   totalDays: number
@@ -45,6 +51,8 @@ export type YearlyStudentRow = {
   rollNumber: string
   studentNumber: string
   studentName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   presentDays: number
   absentDays: number
   totalDays: number
@@ -70,6 +78,8 @@ export async function getDailyAttendanceWorkspace(
         rollNumber: enrollments.rollNumber,
         studentNumber: students.studentNumber,
         studentName: users.name,
+        studentStatus: students.status,
+        statusChangedAt: students.statusChangedAt,
       })
       .from(enrollments)
       .innerJoin(students, eq(enrollments.userId, students.userId))
@@ -91,17 +101,32 @@ export async function getDailyAttendanceWorkspace(
       ),
   ])
 
+  const existingApplicationIds = new Set(existing.map((e) => e.applicationId))
+  const eligibleStudents = enrolled.filter((student) =>
+    isAttendanceRosterEligible(
+      { status: student.studentStatus, statusChangedAt: student.statusChangedAt },
+      attendanceDate,
+      getTodayIsoDate(),
+      existingApplicationIds.has(student.applicationId)
+    )
+  )
+  const eligibleApplicationIds = new Set(
+    eligibleStudents.map((student) => student.applicationId)
+  )
+  const eligibleExisting = existing.filter((row) =>
+    eligibleApplicationIds.has(row.applicationId)
+  )
   const statusByAppId = new Map(
-    existing.map((e) => [e.applicationId, e.status])
+    eligibleExisting.map((e) => [e.applicationId, e.status])
   )
   let lastUpdatedAt: string | null = null
-  for (const rec of existing) {
+  for (const rec of eligibleExisting) {
     if (!lastUpdatedAt || rec.updatedAt > lastUpdatedAt) {
       lastUpdatedAt = rec.updatedAt
     }
   }
 
-  const rows: DailyStudentRow[] = enrolled.map((student) => ({
+  const rows: DailyStudentRow[] = eligibleStudents.map((student) => ({
     ...student,
     status: statusByAppId.get(student.applicationId) ?? "present",
   }))
@@ -109,7 +134,7 @@ export async function getDailyAttendanceWorkspace(
   return {
     section,
     attendanceDate,
-    alreadyMarked: existing.length > 0,
+    alreadyMarked: eligibleExisting.length > 0,
     lastUpdatedAt,
     rows,
   }
@@ -134,6 +159,8 @@ export async function getMonthlyAttendanceSummary(
         rollNumber: enrollments.rollNumber,
         studentNumber: students.studentNumber,
         studentName: users.name,
+        studentStatus: students.status,
+        statusChangedAt: students.statusChangedAt,
       })
       .from(enrollments)
       .innerJoin(students, eq(enrollments.userId, students.userId))
@@ -155,6 +182,17 @@ export async function getMonthlyAttendanceSummary(
         )
       ),
   ])
+
+  const recordedApplications = new Set(
+    records.map((record) => record.applicationId)
+  )
+  const eligibleStudents = enrolled.filter((student) =>
+    isAttendancePeriodEligible(
+      { status: student.studentStatus, statusChangedAt: student.statusChangedAt },
+      `${month}-01`,
+      recordedApplications.has(student.applicationId)
+    )
+  )
 
   const dateSet = new Set<string>()
   const byApp = new Map<
@@ -181,7 +219,7 @@ export async function getMonthlyAttendanceSummary(
 
   const recordedDates = Array.from(dateSet).sort()
 
-  const rows: MonthlyStudentRow[] = enrolled.map((student) => {
+  const rows: MonthlyStudentRow[] = eligibleStudents.map((student) => {
     const stat = byApp.get(student.applicationId) ?? {
       present: 0,
       absent: 0,
@@ -233,6 +271,8 @@ export async function getYearlyAttendanceSummary(
         rollNumber: enrollments.rollNumber,
         studentNumber: students.studentNumber,
         studentName: users.name,
+        studentStatus: students.status,
+        statusChangedAt: students.statusChangedAt,
       })
       .from(enrollments)
       .innerJoin(students, eq(enrollments.userId, students.userId))
@@ -257,6 +297,17 @@ export async function getYearlyAttendanceSummary(
         )
       ),
   ])
+
+  const recordedApplications = new Set(
+    records.map((record) => record.applicationId)
+  )
+  const eligibleStudents = enrolled.filter((student) =>
+    isAttendancePeriodEligible(
+      { status: student.studentStatus, statusChangedAt: student.statusChangedAt },
+      activeYear.startDate,
+      recordedApplications.has(student.applicationId)
+    )
+  )
 
   const allDates = new Set<string>()
   const datesByMonth = new Map<string, Set<string>>()
@@ -302,7 +353,7 @@ export async function getYearlyAttendanceSummary(
     monthDaysRecorded[m] = datesByMonth.get(m)?.size ?? 0
   }
 
-  const rows: YearlyStudentRow[] = enrolled.map((student) => {
+  const rows: YearlyStudentRow[] = eligibleStudents.map((student) => {
     const stat = byApp.get(student.applicationId)
     const presentDays = stat?.present ?? 0
     const absentDays = stat?.absent ?? 0

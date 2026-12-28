@@ -16,6 +16,10 @@ import {
 import { saveDailyAttendanceAction } from "@/app/actions/attendance"
 import { formatSavedTime } from "@/lib/attendance/format"
 import type { DailyStudentRow } from "@/lib/attendance/queries/summaries"
+import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
 
 type StatusFilter = "all" | "present" | "absent"
 
@@ -397,6 +401,12 @@ export function DailyRegister({
                         <p className="truncate text-xs text-muted-foreground">
                           {student.studentNumber}
                         </p>
+                        {student.studentStatus !== "active" ? (
+                          <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            {getStatusLabel(student.studentStatus)} ·{" "}
+                            {formatStatusDate(student.statusChangedAt)}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 

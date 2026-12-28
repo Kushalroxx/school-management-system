@@ -12,6 +12,7 @@ import {
   subjects,
   users,
 } from "@/lib/db/schema"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 export type NoticeItem = {
   id: number
@@ -98,13 +99,13 @@ function buildTargetLabel(row: {
     case "school":
       return "Whole School"
     case "class":
-      return `Class ${row.className}`
+      return formatClassLabel(row.className ?? "")
     case "section":
-      return `Class ${row.className} • Sec ${row.sectionName}`
+      return `${formatClassLabel(row.className ?? "")} • Sec ${row.sectionName}`
     case "stream":
-      return `Class ${row.className} • ${row.streamName}`
+      return `${formatClassLabel(row.className ?? "")} • ${row.streamName}`
     case "subject":
-      return `Class ${row.className} • ${row.subjectName}`
+      return `${formatClassLabel(row.className ?? "")} • ${row.subjectName}`
   }
 }
 

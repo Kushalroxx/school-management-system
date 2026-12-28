@@ -7,9 +7,15 @@ import {
   classes,
   enrollments,
   sections,
+  students,
   teacherAssignments,
   teachers,
 } from "@/lib/db/schema"
+import {
+  formatClassLabel,
+  normalizeStatusDateToIst,
+  type StudentStatus,
+} from "@/lib/studentLifecycle/format"
 
 export type AttendanceActor = {
   id: string
@@ -43,6 +49,35 @@ export function getTodayIsoDate() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
   }).format(new Date())
+}
+
+export function isAttendanceRosterEligible(
+  student: {
+    status: StudentStatus
+    statusChangedAt: string | null
+  },
+  attendanceDate: string,
+  today: string,
+  hasExistingRecord: boolean
+) {
+  if (student.status === "active") return true
+  if (attendanceDate >= today) return false
+  if (hasExistingRecord) return true
+  const statusDate = normalizeStatusDateToIst(student.statusChangedAt)
+  return statusDate !== null && attendanceDate <= statusDate
+}
+
+export function isAttendancePeriodEligible(
+  student: {
+    status: StudentStatus
+    statusChangedAt: string | null
+  },
+  periodStart: string,
+  hasExistingRecord: boolean
+) {
+  if (student.status === "active" || hasExistingRecord) return true
+  const statusDate = normalizeStatusDateToIst(student.statusChangedAt)
+  return statusDate !== null && statusDate >= periodStart
 }
 
 export async function getActiveAttendanceAcademicYear(): Promise<ActiveAcademicYearInfo | null> {
@@ -87,7 +122,7 @@ export async function getAttendanceSections(
 
     return rows.map((r) => ({
       ...r,
-      label: `Class ${r.className} — Section ${r.sectionName}`,
+      label: `${formatClassLabel(r.className)} — Section ${r.sectionName}`,
     }))
   }
 
@@ -121,7 +156,7 @@ export async function getAttendanceSections(
     academicYearClassId: r.academicYearClassId,
     className: r.className,
     sectionName: r.sectionName,
-    label: `Class ${r.className} — Section ${r.sectionName}`,
+    label: `${formatClassLabel(r.className)} — Section ${r.sectionName}`,
   }))
 }
 
@@ -131,14 +166,22 @@ export async function getSectionStatusesForDate(
 ): Promise<Record<string, SectionDateStatus>> {
   const db = getDb()
   if (sectionIds.length === 0) return {}
+  const today = getTodayIsoDate()
 
   const [enrolledRows, markedRows] = await Promise.all([
     db
-      .select({ sectionId: enrollments.sectionId })
+      .select({
+        sectionId: enrollments.sectionId,
+        applicationId: enrollments.applicationId,
+        status: students.status,
+        statusChangedAt: students.statusChangedAt,
+      })
       .from(enrollments)
+      .innerJoin(students, eq(enrollments.userId, students.userId))
       .where(inArray(enrollments.sectionId, sectionIds)),
     db
       .select({
+        applicationId: attendanceRecords.applicationId,
         sectionId: attendanceRecords.sectionId,
         status: attendanceRecords.status,
       })
@@ -151,6 +194,21 @@ export async function getSectionStatusesForDate(
       ),
   ])
 
+  const existingApplicationIds = new Set(
+    markedRows.map((row) => row.applicationId)
+  )
+  const eligibleRows = enrolledRows.filter((row) =>
+    isAttendanceRosterEligible(
+      row,
+      attendanceDate,
+      today,
+      existingApplicationIds.has(row.applicationId)
+    )
+  )
+  const eligibleApplicationIds = new Set(
+    eligibleRows.map((row) => row.applicationId)
+  )
+
   const result: Record<string, SectionDateStatus> = {}
   for (const id of sectionIds) {
     result[String(id)] = {
@@ -161,12 +219,13 @@ export async function getSectionStatusesForDate(
     }
   }
 
-  for (const row of enrolledRows) {
+  for (const row of eligibleRows) {
     const entry = result[String(row.sectionId)]
     if (entry) entry.enrolledCount += 1
   }
 
   for (const row of markedRows) {
+    if (!eligibleApplicationIds.has(row.applicationId)) continue
     const entry = result[String(row.sectionId)]
     if (!entry) continue
     entry.markedCount += 1

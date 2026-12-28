@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { requireRole } from "@/lib/auth/session"
 import { getApplicantApplications } from "@/lib/services/admission"
+import { getStudentLifecycleBannerData } from "@/lib/studentLifecycle/queries"
 
 const statusLabels = {
   submitted: "Submitted — waiting for school review",
@@ -12,7 +13,11 @@ const statusLabels = {
 
 export default async function ApplicantAdmissionsPage() {
   const user = await requireRole("student")
-  const applications = await getApplicantApplications(user.id)
+  const [applications, lifecycle] = await Promise.all([
+    getApplicantApplications(user.id),
+    getStudentLifecycleBannerData(user.id),
+  ])
+  const canSubmit = !lifecycle || lifecycle.status === "active"
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
@@ -31,12 +36,19 @@ export default async function ApplicantAdmissionsPage() {
             Choose a class in the active academic year and submit your details,
             photo and subject choices.
           </p>
-          <Link
-            className="mt-4 inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground"
-            href="/student/admissions/apply"
-          >
-            Start an application
-          </Link>
+          {canSubmit ? (
+            <Link
+              className="mt-4 inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground"
+              href="/student/admissions/apply"
+            >
+              Start an application
+            </Link>
+          ) : (
+            <p className="mt-4 text-sm text-muted-foreground">
+              New admission submissions are unavailable for inactive student
+              accounts.
+            </p>
+          )}
         </section>
       ) : (
         <div className="space-y-4">
@@ -102,13 +114,18 @@ export default async function ApplicantAdmissionsPage() {
                   assign a section when a seat is available.
                 </p>
               ) : null}
-              {application.status === "changes_needed" ? (
+              {application.status === "changes_needed" && canSubmit ? (
                 <Link
                   className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted"
                   href={`/student/admissions/apply?applicationId=${application.id}`}
                 >
                   Update application
                 </Link>
+              ) : application.status === "changes_needed" ? (
+                <p className="text-sm text-muted-foreground">
+                  This application remains available as history; updates are
+                  unavailable for inactive student accounts.
+                </p>
               ) : null}
             </section>
           ))}

@@ -25,7 +25,10 @@ export async function getStudentDashboardData(userId: string) {
   const activeYear = await getActiveAcademicYear()
 
   const [studentRow] = await db
-    .select({ studentNumber: students.studentNumber })
+    .select({
+      studentNumber: students.studentNumber,
+      studentStatus: students.status,
+    })
     .from(students)
     .where(eq(students.userId, userId))
     .limit(1)
@@ -34,6 +37,7 @@ export async function getStudentDashboardData(userId: string) {
     return {
       activeYear: null,
       studentNumber: studentRow?.studentNumber ?? null,
+      studentStatus: studentRow?.studentStatus ?? null,
       enrollment: null,
       subjects: [],
       latestApplication: null,
@@ -128,6 +132,7 @@ export async function getStudentDashboardData(userId: string) {
   return {
     activeYear,
     studentNumber: studentRow?.studentNumber ?? null,
+    studentStatus: studentRow?.studentStatus ?? null,
     enrollment,
     subjects: enrolledSubjects,
     latestApplication: applicationRows[0] ?? null,

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react"
 import { createNoticeAction } from "@/app/actions/notices"
+import { formatClassLabel } from "@/lib/studentLifecycle/format"
 
 type TargetType = "school" | "class" | "section" | "stream" | "subject"
 
@@ -40,25 +41,25 @@ export function NoticeForm({ academicYearId, options }: Props) {
         return options.classOfferings.map((c) => ({
           id: c.id,
           academicYearClassId: c.id,
-          label: `Class ${c.className}`,
+          label: formatClassLabel(c.className),
         }))
       case "section":
         return options.sections.map((s) => ({
           id: s.id,
           academicYearClassId: s.academicYearClassId,
-          label: `Class ${classNameById.get(s.academicYearClassId) ?? ""} — Section ${s.name}`,
+          label: `${formatClassLabel(classNameById.get(s.academicYearClassId) ?? "")} — Section ${s.name}`,
         }))
       case "stream":
         return options.streams.map((s) => ({
           id: s.id,
           academicYearClassId: s.academicYearClassId,
-          label: `Class ${classNameById.get(s.academicYearClassId) ?? ""} — ${s.name}`,
+          label: `${formatClassLabel(classNameById.get(s.academicYearClassId) ?? "")} — ${s.name}`,
         }))
       case "subject":
         return options.subjects.map((s) => ({
           id: s.id,
           academicYearClassId: s.academicYearClassId,
-          label: `Class ${classNameById.get(s.academicYearClassId) ?? ""} — ${s.code} (${s.name})`,
+          label: `${formatClassLabel(classNameById.get(s.academicYearClassId) ?? "")} — ${s.code} (${s.name})`,
         }))
       default:
         return []

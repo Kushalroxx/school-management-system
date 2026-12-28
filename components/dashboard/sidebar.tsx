@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   BookOpenCheck,
+  BookUser,
   CalendarCheck,
   CalendarDays,
   CircleDollarSign,
@@ -47,6 +48,7 @@ const adminLinks = [
   { href: "/admin/results", label: "Results", icon: GraduationCap },
   { href: "/admin/year-end", label: "Year end", icon: RefreshCw },
   { href: "/admin/notices", label: "Notices", icon: Megaphone },
+  { href: "/admin/student-lifecycle", label: "Students", icon: BookUser },
 ]
 
 const studentLinks = [

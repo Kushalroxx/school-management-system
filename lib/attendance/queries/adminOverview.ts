@@ -13,6 +13,7 @@ import {
   getActiveAttendanceAcademicYear,
   getAttendanceSections,
   getTodayIsoDate,
+  isAttendanceRosterEligible,
   type AttendanceActor,
 } from "./shared"
 
@@ -40,6 +41,8 @@ export type AdminAbsenteeRow = {
   rollNumber: string
   studentNumber: string
   studentName: string
+  studentStatus: "active" | "graduated" | "left"
+  statusChangedAt: string | null
   guardianName: string
   guardianPhone: string
 }
@@ -106,6 +109,8 @@ export async function getAdminAttendanceOverview(
           rollNumber: enrollments.rollNumber,
           studentNumber: students.studentNumber,
           studentName: users.name,
+          studentStatus: students.status,
+          statusChangedAt: students.statusChangedAt,
           guardianName: admissionApplications.guardianName,
           guardianPhone: admissionApplications.guardianPhone,
         })
@@ -157,6 +162,33 @@ export async function getAdminAttendanceOverview(
         ),
     ])
 
+  const dayRecordApplicationIds = new Set(
+    dayRecords.map((record) => record.applicationId)
+  )
+  const eligibleEnrolledRows = enrolledRows.filter((student) =>
+    isAttendanceRosterEligible(
+      { status: student.studentStatus, statusChangedAt: student.statusChangedAt },
+      attendanceDate,
+      today,
+      dayRecordApplicationIds.has(student.applicationId)
+    )
+  )
+  const eligibleApplicationIds = new Set(
+    eligibleEnrolledRows.map((student) => student.applicationId)
+  )
+  const activeEnrolledRows = enrolledRows.filter(
+    (student) => student.studentStatus === "active"
+  )
+  const activeApplicationIds = new Set(
+    activeEnrolledRows.map((student) => student.applicationId)
+  )
+  const eligibleDayRecords = dayRecords.filter((record) =>
+    eligibleApplicationIds.has(record.applicationId)
+  )
+  const activeSessionRecords = sessionRecords.filter((record) =>
+    activeApplicationIds.has(record.applicationId)
+  )
+
   // Group assigned teacher names per section (deduplicated)
   const teachersBySection = new Map<number, Set<string>>()
   for (const row of teacherRows) {
@@ -167,10 +199,10 @@ export async function getAdminAttendanceOverview(
 
   // Group enrolled count and lookup map
   const enrolledByApp = new Map(
-    enrolledRows.map((row) => [row.applicationId, row])
+    eligibleEnrolledRows.map((row) => [row.applicationId, row])
   )
   const enrolledCountBySection = new Map<number, number>()
-  for (const row of enrolledRows) {
+  for (const row of eligibleEnrolledRows) {
     enrolledCountBySection.set(
       row.sectionId,
       (enrolledCountBySection.get(row.sectionId) ?? 0) + 1
@@ -190,7 +222,7 @@ export async function getAdminAttendanceOverview(
   >()
   const absentees: AdminAbsenteeRow[] = []
 
-  for (const rec of dayRecords) {
+  for (const rec of eligibleDayRecords) {
     const entry = dayStatsBySection.get(rec.sectionId) ?? {
       marked: 0,
       present: 0,
@@ -212,6 +244,8 @@ export async function getAdminAttendanceOverview(
           rollNumber: student.rollNumber,
           studentNumber: student.studentNumber,
           studentName: student.studentName,
+          studentStatus: student.studentStatus,
+          statusChangedAt: student.statusChangedAt,
           guardianName: student.guardianName,
           guardianPhone: student.guardianPhone,
         })
@@ -264,7 +298,7 @@ export async function getAdminAttendanceOverview(
 
   // Full-session attendance watchlist (<75% overall)
   const sessionByApp = new Map<number, { present: number; absent: number }>()
-  for (const rec of sessionRecords) {
+  for (const rec of activeSessionRecords) {
     const entry = sessionByApp.get(rec.applicationId) ?? {
       present: 0,
       absent: 0,
@@ -275,7 +309,7 @@ export async function getAdminAttendanceOverview(
   }
 
   const watchlist: AdminWatchlistRow[] = []
-  for (const student of enrolledRows) {
+  for (const student of activeEnrolledRows) {
     const stat = sessionByApp.get(student.applicationId)
     if (!stat) continue
     const totalDays = stat.present + stat.absent
@@ -320,7 +354,7 @@ export async function getAdminAttendanceOverview(
       totalSections: sectionOverview.length,
       savedSections,
       pendingSections: sectionOverview.length - savedSections,
-      totalStudents: enrolledRows.length,
+      totalStudents: eligibleEnrolledRows.length,
       totalMarked,
       totalPresent,
       totalAbsent,

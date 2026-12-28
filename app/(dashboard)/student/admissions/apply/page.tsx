@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { ApplicationForm } from "@/components/admissions/application-form"
@@ -7,6 +8,7 @@ import {
   getAdmissionCatalog,
   getApplicationForApplicant,
 } from "@/lib/services/admission"
+import { getStudentLifecycleBannerData } from "@/lib/studentLifecycle/queries"
 
 type ApplyPageProps = {
   searchParams: Promise<{ applicationId?: string }>
@@ -14,6 +16,27 @@ type ApplyPageProps = {
 
 export default async function ApplyPage({ searchParams }: ApplyPageProps) {
   const user = await requireRole("student")
+  const lifecycle = await getStudentLifecycleBannerData(user.id)
+  if (lifecycle && lifecycle.status !== "active") {
+    return (
+      <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+        <header>
+          <p className="text-sm font-medium text-primary">Applicant portal</p>
+          <h1 className="mt-1 text-3xl font-semibold">Admission history</h1>
+          <p className="mt-2 text-muted-foreground">
+            New and updated applications are unavailable for inactive student
+            accounts. Your existing applications remain available to review.
+          </p>
+        </header>
+        <Link
+          className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted"
+          href="/student/admissions"
+        >
+          View admission history
+        </Link>
+      </main>
+    )
+  }
   const { applicationId: rawApplicationId } = await searchParams
   const offerings = await getActiveAdmissionOptions()
   const applicationId = rawApplicationId ? Number(rawApplicationId) : null

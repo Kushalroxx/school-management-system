@@ -3,6 +3,10 @@
 import { useMemo, useState } from "react"
 import { Download, Printer, Search } from "lucide-react"
 import type { YearlyStudentRow } from "@/lib/attendance/queries/summaries"
+import {
+  formatStatusDate,
+  getStatusLabel,
+} from "@/lib/studentLifecycle/format"
 
 type ViewMode = "totals" | "months"
 type RowFilter = "all" | "below75" | "perfect"
@@ -351,6 +355,12 @@ export function YearlySummary({
                         <p className="text-xs text-muted-foreground">
                           {row.studentNumber}
                         </p>
+                        {row.studentStatus !== "active" ? (
+                          <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            {getStatusLabel(row.studentStatus)} ·{" "}
+                            {formatStatusDate(row.statusChangedAt)}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-primary">
                         {row.presentDays}
@@ -442,6 +452,12 @@ export function YearlySummary({
                           <span className="font-medium text-foreground">
                             {row.studentName}
                           </span>
+                          {row.studentStatus !== "active" ? (
+                            <span className="ml-2 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                              {getStatusLabel(row.studentStatus)} ·{" "}
+                              {formatStatusDate(row.statusChangedAt)}
+                            </span>
+                          ) : null}
                         </td>
                         {months.map((m) => {
                           const cell = row.monthlyBreakdown[m]

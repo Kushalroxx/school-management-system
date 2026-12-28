@@ -71,6 +71,7 @@ export default async function AdminAdmitCardsPage({
         selectedExamId={selectedExam?.examId ?? null}
         selectedSectionId={selectedSectionId}
         rows={workspace?.rows ?? []}
+        inactiveStudentCount={workspace?.inactiveStudentCount ?? 0}
       />
     </section>
   )

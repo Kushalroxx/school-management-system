@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { ArrowRight } from "lucide-react"
 import { getStudentExamSchedule } from "@/lib/services/exams"
 import { requireRole } from "@/lib/auth/session"
 
@@ -33,6 +35,27 @@ export default async function StudentExamsPage() {
             year.
           </p>
         </div>
+      </section>
+    )
+  }
+
+  if (schedule.studentStatus && schedule.studentStatus !== "active") {
+    return (
+      <section className="space-y-6">
+        <header>
+          <h1 className="text-3xl font-semibold">Exam schedule</h1>
+          <p className="mt-2 text-muted-foreground">
+            Upcoming exam schedules are unavailable for inactive student
+            accounts. Published historical results remain available.
+          </p>
+        </header>
+        <Link
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-muted"
+          href="/student/results"
+        >
+          View published results
+          <ArrowRight className="size-4" />
+        </Link>
       </section>
     )
   }

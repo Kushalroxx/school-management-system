@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { getDb } from "@/lib/db"
 import {
   academicYearClasses,
@@ -6,11 +6,13 @@ import {
   classes,
   enrollments,
   enrollmentSubjects,
+  feeDues,
   sections,
   streams,
   students,
   subjects,
 } from "@/lib/db/schema"
+import { getStudentAdmitCardsList, type StudentExamCardSummary } from "@/lib/admitCards/queries"
 import {
   getActiveAcademicYear,
   getStudentNotices,
@@ -20,18 +22,54 @@ import { getTodayIsoDate } from "@/lib/attendance/queries/shared"
 import { getPublishedResultsForStudent } from "@/lib/services/results"
 import { getPendingProgressionForStudent } from "@/lib/services/year-end"
 
+function summarizeAdmitCards(cards: StudentExamCardSummary[]) {
+  const readyCards = cards.filter(
+    (card) => card.eligibility.isEligible && card.paperCount > 0
+  )
+  const pendingCards = cards.filter(
+    (card) =>
+      !card.eligibility.isEligible &&
+      card.eligibility.exception?.status === "pending"
+  )
+  const lockedCards = cards.filter(
+    (card) =>
+      !card.eligibility.isEligible &&
+      card.eligibility.exception?.status !== "pending"
+  )
+
+  return {
+    total: cards.length,
+    ready: readyCards.length,
+    pending: pendingCards.length,
+    locked: lockedCards.length,
+    nextExamId: readyCards[0]?.examId ?? null,
+    nextSemester: readyCards[0]?.semester ?? null,
+  }
+}
+
 export async function getStudentDashboardData(userId: string) {
   const db = getDb()
   const activeYear = await getActiveAcademicYear()
 
-  const [studentRow] = await db
-    .select({
-      studentNumber: students.studentNumber,
-      studentStatus: students.status,
-    })
-    .from(students)
-    .where(eq(students.userId, userId))
-    .limit(1)
+  const [[studentRow], [feeRow]] = await Promise.all([
+    db
+      .select({
+        studentNumber: students.studentNumber,
+        studentStatus: students.status,
+      })
+      .from(students)
+      .where(eq(students.userId, userId))
+      .limit(1),
+    db
+      .select({
+        balancePaise: sql<number>`coalesce(sum(case when ${feeDues.totalPaise} > ${feeDues.paidPaise} then ${feeDues.totalPaise} - ${feeDues.paidPaise} else 0 end), 0)`,
+      })
+      .from(feeDues)
+      .where(eq(feeDues.userId, userId)),
+  ])
+  const feeBalancePaise = Number(feeRow?.balancePaise ?? 0)
+  const emptyAdmitCards: StudentExamCardSummary[] = []
+  const emptyAdmitCardSummary = summarizeAdmitCards(emptyAdmitCards)
 
   if (!activeYear) {
     return {
@@ -51,6 +89,9 @@ export async function getStudentDashboardData(userId: string) {
       latestPublishedResult: null,
       publishedResultsCount: 0,
       pendingProgression: null,
+      feeBalancePaise,
+      admitCards: emptyAdmitCards,
+      admitCardSummary: emptyAdmitCardSummary,
     }
   }
 
@@ -109,27 +150,34 @@ export async function getStudentDashboardData(userId: string) {
   const enrollment = enrollmentRows[0] ?? null
 
   const currentMonth = getTodayIsoDate().slice(0, 7)
-  const [enrolledSubjects, attendanceData, publishedResults] =
-    await Promise.all([
-      enrollment
-        ? db
-            .select({
-              id: subjects.id,
-              code: subjects.code,
-              name: subjects.name,
-              category: subjects.category,
-            })
-            .from(enrollmentSubjects)
-            .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
-            .where(
-              eq(enrollmentSubjects.applicationId, enrollment.applicationId)
-            )
-        : Promise.resolve([]),
-      getStudentAttendanceData(userId, currentMonth),
-      getPublishedResultsForStudent(userId),
-    ])
+  const [
+    enrolledSubjects,
+    attendanceData,
+    publishedResults,
+    admitCardList,
+  ] = await Promise.all([
+    enrollment
+      ? db
+          .select({
+            id: subjects.id,
+            code: subjects.code,
+            name: subjects.name,
+            category: subjects.category,
+          })
+          .from(enrollmentSubjects)
+          .innerJoin(subjects, eq(enrollmentSubjects.subjectId, subjects.id))
+          .where(
+            eq(enrollmentSubjects.applicationId, enrollment.applicationId)
+          )
+      : Promise.resolve([]),
+    getStudentAttendanceData(userId, currentMonth),
+    getPublishedResultsForStudent(userId),
+    getStudentAdmitCardsList(userId),
+  ])
 
   const pendingProgression = await getPendingProgressionForStudent(userId)
+  const admitCards = admitCardList.cards
+  const admitCardSummary = summarizeAdmitCards(admitCards)
 
   return {
     activeYear,
@@ -148,5 +196,8 @@ export async function getStudentDashboardData(userId: string) {
     latestPublishedResult: publishedResults[0] ?? null,
     publishedResultsCount: publishedResults.length,
     pendingProgression,
+    feeBalancePaise,
+    admitCards,
+    admitCardSummary,
   }
 }

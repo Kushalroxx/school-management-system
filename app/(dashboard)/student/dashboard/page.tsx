@@ -7,11 +7,13 @@ import {
   FileCheck2,
   GraduationCap,
   Hash,
+  IdCard,
+  IndianRupee,
   Megaphone,
 } from "lucide-react"
 import { requireRole } from "@/lib/auth/session"
 import { getStudentDashboardData } from "@/lib/student/queries"
-import { formatClassLabel } from "@/lib/studentLifecycle/format"
+import { formatClassLabel, formatInr } from "@/lib/studentLifecycle/format"
 
 const APPLICATION_STATUS_STYLE: Record<string, string> = {
   submitted: "bg-primary/10 text-primary",
@@ -128,7 +130,7 @@ export default async function StudentDashboardPage() {
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">
@@ -237,6 +239,56 @@ export default async function StudentDashboardPage() {
                   data.latestPublishedResult.passed ? "Pass" : "Fail"
                 } · ${data.publishedResultsCount} published`
               : "No published results yet"}
+          </p>
+        </Link>
+
+        <Link
+          href="/student/fees"
+          className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:bg-muted/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">
+              Fee Balance
+            </p>
+            <IndianRupee className="size-4 text-primary" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {formatInr(data.feeBalancePaise)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {data.feeBalancePaise > 0
+              ? "Outstanding balance · View fees →"
+              : "All dues cleared · View fees →"}
+          </p>
+        </Link>
+
+        <Link
+          href="/student/admit-cards"
+          className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:bg-muted/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">
+              Admit Card
+            </p>
+            <IdCard className="size-4 text-primary" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {data.admitCardSummary.ready > 0
+              ? `${data.admitCardSummary.ready} Ready`
+              : data.admitCardSummary.pending > 0
+                ? "Pending"
+                : data.admitCardSummary.total > 0
+                  ? "Locked"
+                  : "Not available"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {data.admitCardSummary.ready > 0
+              ? `Semester ${data.admitCardSummary.nextSemester} ready to download`
+              : data.admitCardSummary.pending > 0
+                ? "Exception request awaiting review"
+                : data.admitCardSummary.total > 0
+                  ? "Clear dues or request an exception"
+                  : "No exams scheduled yet"}
           </p>
         </Link>
       </div>

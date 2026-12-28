@@ -8,6 +8,7 @@ import {
     boardRules,
     classes,
     enrollments,
+    feeDues,
     feeStructures,
     notices,
     sections,
@@ -45,6 +46,8 @@ export async function getAdminDashboardData() {
                 examsMissingMarks: 0,
                 resultsAwaitingPublication: 0,
                 resultsNeedingRepublish: 0,
+                feesCollectedPaise: 0,
+                feesDuePaise: 0,
             },
             classBreakdown: [],
             recentApplications: [],
@@ -93,6 +96,8 @@ export async function getAdminDashboardData() {
                 examsMissingMarks: 0,
                 resultsAwaitingPublication: 0,
                 resultsNeedingRepublish: 0,
+                feesCollectedPaise: 0,
+                feesDuePaise: 0,
             },
             classBreakdown: [],
             recentApplications: [],
@@ -107,6 +112,7 @@ export async function getAdminDashboardData() {
         subjectRows,
         boardRuleRows,
         feeRows,
+        feeTotalRows,
         assignmentCountRow,
         noticeCountRow,
         recentApplications,
@@ -162,6 +168,12 @@ export async function getAdminDashboardData() {
             })
             .from(feeStructures)
             .where(inArray(feeStructures.academicYearClassId, offeringIds)),
+        db
+            .select({
+                feesCollectedPaise: sql<number>`coalesce(sum(${feeDues.paidPaise}), 0)`,
+                feesDuePaise: sql<number>`coalesce(sum(${feeDues.totalPaise} - ${feeDues.paidPaise}), 0)`,
+            })
+            .from(feeDues),
         db
             .select({ count: sql<number>`count(*)` })
             .from(teacherAssignments)
@@ -268,6 +280,8 @@ export async function getAdminDashboardData() {
     const resultsNeedingRepublish = resultPendingSummaries.filter(
         (summary) => summary.published && summary.changedSincePublication
     ).length
+    const feesCollectedPaise = Number(feeTotalRows[0]?.feesCollectedPaise ?? 0)
+    const feesDuePaise = Number(feeTotalRows[0]?.feesDuePaise ?? 0)
 
     return {
         activeYear,
@@ -283,6 +297,8 @@ export async function getAdminDashboardData() {
             examsMissingMarks,
             resultsAwaitingPublication,
             resultsNeedingRepublish,
+            feesCollectedPaise,
+            feesDuePaise,
         },
         classBreakdown,
         recentApplications,

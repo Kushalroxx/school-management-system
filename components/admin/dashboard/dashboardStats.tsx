@@ -1,9 +1,13 @@
 import {
   FileClock,
   GraduationCap,
+  IndianRupee,
   Megaphone,
   Users,
+  Wallet,
 } from "lucide-react"
+
+import { formatInr } from "@/lib/studentLifecycle/format"
 
 type Props = {
   stats: {
@@ -14,6 +18,8 @@ type Props = {
     totalTeachers: number
     activeAssignments: number
     publishedNotices: number
+    feesCollectedPaise: number
+    feesDuePaise: number
   }
 }
 
@@ -48,10 +54,22 @@ export function DashboardStats({ stats }: Props) {
       sub: "Active academic year",
       icon: Megaphone,
     },
+    {
+      label: "Fees Collected",
+      value: formatInr(stats.feesCollectedPaise),
+      sub: "Payments received",
+      icon: IndianRupee,
+    },
+    {
+      label: "Fees Due",
+      value: formatInr(stats.feesDuePaise),
+      sub: "Outstanding balance",
+      icon: Wallet,
+    },
   ]
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       {cards.map((card) => {
         const Icon = card.icon
         return (

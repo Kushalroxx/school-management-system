@@ -16,6 +16,7 @@ import {
 import { saveDailyAttendanceAction } from "@/app/actions/attendance"
 import { formatSavedTime } from "@/lib/attendance/format"
 import type { DailyStudentRow } from "@/lib/attendance/queries/summaries"
+import { formatIsoDateWithWeekday } from "@/lib/dateFormat"
 import {
   formatStatusDate,
   getStatusLabel,
@@ -42,13 +43,7 @@ function setsEqual(a: Set<number>, b: Set<number>) {
 }
 
 function formatDisplayDate(dateStr: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${dateStr}T00:00:00Z`))
+  return formatIsoDateWithWeekday(dateStr)
 }
 
 export function DailyRegister({

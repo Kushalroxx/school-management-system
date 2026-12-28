@@ -35,6 +35,7 @@ type DetailPanel = "sections" | "absentees" | "watchlist"
 type Props = {
   attendanceDate: string
   today: string
+  minDate: string
   maxDate: string
   academicYearLabel: string | null
   totals: {
@@ -77,6 +78,7 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
 export function AdminAttendanceOverview({
   attendanceDate,
   today,
+  minDate,
   maxDate,
   academicYearLabel,
   totals,
@@ -94,7 +96,7 @@ export function AdminAttendanceOverview({
   const [minFiveDays, setMinFiveDays] = useState(false)
 
   function updateDate(nextDate: string) {
-    if (!nextDate || nextDate > maxDate) return
+    if (!nextDate || nextDate < minDate || nextDate > maxDate) return
     const next = new URLSearchParams(searchParams.toString())
     next.set("tab", "overview")
     next.set("date", nextDate)
@@ -216,6 +218,7 @@ export function AdminAttendanceOverview({
     )
   }
 
+  const canGoPrev = attendanceDate > minDate
   const canGoNext = attendanceDate < maxDate
   const submissionPct =
     totals.totalSections > 0
@@ -230,13 +233,15 @@ export function AdminAttendanceOverview({
           <button
             type="button"
             onClick={() => updateDate(shiftIsoDate(attendanceDate, -1))}
+            disabled={!canGoPrev}
             aria-label="Previous day"
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted disabled:opacity-40"
           >
             <ChevronLeft className="size-4" />
           </button>
           <input
             type="date"
+            min={minDate}
             max={maxDate}
             value={attendanceDate}
             onChange={(e) => updateDate(e.target.value)}

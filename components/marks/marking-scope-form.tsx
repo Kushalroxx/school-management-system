@@ -4,18 +4,8 @@ import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
+import { formatIsoDateShort } from "@/lib/dateFormat"
 import type { MarkingPaper } from "@/lib/services/marks"
-
-const dateFormatter = new Intl.DateTimeFormat("en-IN", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-})
-
-function formatExamDate(date: string) {
-  return dateFormatter.format(new Date(`${date}T00:00:00Z`))
-}
 
 export function MarkingScopeForm({
   options,
@@ -78,7 +68,7 @@ export function MarkingScopeForm({
             <option key={paper.id} value={paper.id}>
               {paper.className} — {paper.yearLabel} · Semester {paper.semester}{" "}
               · {paper.subjectCode} {paper.subjectName} ·{" "}
-              {formatExamDate(paper.examDate)} {paper.startTime}
+              {formatIsoDateShort(paper.examDate)} {paper.startTime}
             </option>
           ))}
         </select>

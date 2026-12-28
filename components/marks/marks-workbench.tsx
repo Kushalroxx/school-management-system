@@ -1,17 +1,7 @@
 import { MarksEntryForm } from "@/components/marks/marks-entry-form"
 import { MarkingScopeForm } from "@/components/marks/marking-scope-form"
+import { formatIsoDateShort } from "@/lib/dateFormat"
 import type { MarkingPaper, MarkingWorkspace } from "@/lib/services/marks"
-
-const dateFormatter = new Intl.DateTimeFormat("en-IN", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-})
-
-function formatExamDate(date: string) {
-  return dateFormatter.format(new Date(`${date}T00:00:00Z`))
-}
 
 export function MarksWorkbench({
   options,
@@ -93,7 +83,7 @@ export function MarksWorkbench({
             <p className="mt-1 text-sm text-muted-foreground">
               {workspace.paper.yearLabel} · Semester {workspace.paper.semester}{" "}
               · {workspace.paper.subjectCode} ·{" "}
-              {formatExamDate(workspace.paper.examDate)}{" "}
+              {formatIsoDateShort(workspace.paper.examDate)}{" "}
               {workspace.paper.startTime}–{workspace.paper.endTime} · Maximum{" "}
               {workspace.paper.maxMarks} marks
             </p>

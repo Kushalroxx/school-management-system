@@ -9,6 +9,7 @@ import {
   notices,
   sections,
   streams,
+  students,
   subjects,
   users,
 } from "@/lib/db/schema"
@@ -155,26 +156,38 @@ export async function getStudentNotices(
   academicYearId: number
 ): Promise<NoticeItem[]> {
   const db = getDb()
-  // Find student's active enrollment for this academic year
-  const [enrollment] = await db
-    .select({
-      applicationId: enrollments.applicationId,
-      academicYearClassId: enrollments.academicYearClassId,
-      sectionId: enrollments.sectionId,
-      streamId: enrollments.streamId,
-    })
-    .from(enrollments)
-    .innerJoin(
-      academicYearClasses,
-      eq(enrollments.academicYearClassId, academicYearClasses.id)
-    )
-    .where(
-      and(
-        eq(enrollments.userId, userId),
-        eq(academicYearClasses.academicYearId, academicYearId)
+  const [[student], [enrollment]] = await Promise.all([
+    db
+      .select({ status: students.status })
+      .from(students)
+      .where(eq(students.userId, userId))
+      .limit(1),
+    // Find student's active enrollment for this academic year
+    db
+      .select({
+        applicationId: enrollments.applicationId,
+        academicYearClassId: enrollments.academicYearClassId,
+        sectionId: enrollments.sectionId,
+        streamId: enrollments.streamId,
+      })
+      .from(enrollments)
+      .innerJoin(
+        academicYearClasses,
+        eq(enrollments.academicYearClassId, academicYearClasses.id)
       )
-    )
-    .limit(1)
+      .where(
+        and(
+          eq(enrollments.userId, userId),
+          eq(academicYearClasses.academicYearId, academicYearId)
+        )
+      )
+      .limit(1),
+  ])
+
+  // Graduated or left students do not receive current school broadcasts.
+  if (student && student.status !== "active") {
+    return []
+  }
 
   const conditions = [eq(notices.targetType, "school")]
 

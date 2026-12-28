@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Download, Printer, Search } from "lucide-react"
 import type { MonthlyStudentRow } from "@/lib/attendance/queries/summaries"
+import { formatIsoMonthLong } from "@/lib/dateFormat"
 import {
   formatStatusDate,
   getStatusLabel,
@@ -28,12 +29,7 @@ function escapeCsvCell(value: string | number) {
 }
 
 function formatMonthLabel(month: string) {
-  const [y, m] = month.split("-").map(Number)
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(y, m - 1, 1)))
+  return formatIsoMonthLong(month)
 }
 
 export function MonthlySummary({

@@ -43,7 +43,17 @@ export default async function AdminAttendancePage({
   ])
 
   const today = getTodayIsoDate()
-  const currentMonth = today.slice(0, 7)
+  const minDate =
+    activeYear && activeYear.startDate <= today
+      ? activeYear.startDate
+      : today
+  const maxDate = activeYear
+    ? activeYear.endDate < today
+      ? activeYear.endDate
+      : today
+    : today
+  const minMonth = minDate.slice(0, 7)
+  const maxMonth = maxDate.slice(0, 7)
 
   const tab =
     params.tab === "daily" ||
@@ -56,14 +66,24 @@ export default async function AdminAttendancePage({
   const requestedDate =
     typeof params.date === "string" && isValidIsoDate(params.date)
       ? params.date
-      : today
-  const date = requestedDate > today ? today : requestedDate
+      : maxDate
+  const date =
+    requestedDate > maxDate
+      ? maxDate
+      : requestedDate < minDate
+        ? minDate
+        : requestedDate
 
   const requestedMonth =
     typeof params.month === "string" && MONTH_RE.test(params.month)
       ? params.month
-      : currentMonth
-  const month = requestedMonth > currentMonth ? currentMonth : requestedMonth
+      : maxMonth
+  const month =
+    requestedMonth > maxMonth
+      ? maxMonth
+      : requestedMonth < minMonth
+        ? minMonth
+        : requestedMonth
 
   const requestedSectionId =
     typeof params.sectionId === "string" && /^\d+$/.test(params.sectionId)
@@ -152,7 +172,8 @@ export default async function AdminAttendancePage({
         <AdminAttendanceOverview
           attendanceDate={date}
           today={today}
-          maxDate={today}
+          minDate={minDate}
+          maxDate={maxDate}
           academicYearLabel={activeYear?.label ?? null}
           totals={overview.totals}
           sections={overview.sections}
@@ -168,8 +189,10 @@ export default async function AdminAttendancePage({
           date={date}
           month={month}
           today={today}
-          maxDate={today}
-          maxMonth={currentMonth}
+          minDate={minDate}
+          maxDate={maxDate}
+          minMonth={minMonth}
+          maxMonth={maxMonth}
           academicYearLabel={activeYear?.label ?? null}
           dailyWorkspace={dailyWorkspace}
           monthlySummary={monthlySummary}

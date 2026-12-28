@@ -64,6 +64,7 @@ export async function getStudentDashboardData(userId: string) {
         streamName: streams.name,
       })
       .from(enrollments)
+      .innerJoin(students, eq(enrollments.userId, students.userId))
       .innerJoin(
         academicYearClasses,
         eq(enrollments.academicYearClassId, academicYearClasses.id)
@@ -74,7 +75,8 @@ export async function getStudentDashboardData(userId: string) {
       .where(
         and(
           eq(enrollments.userId, userId),
-          eq(academicYearClasses.academicYearId, activeYear.id)
+          eq(academicYearClasses.academicYearId, activeYear.id),
+          eq(students.status, "active")
         )
       )
       .limit(1),

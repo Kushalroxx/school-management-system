@@ -1,3 +1,8 @@
+import {
+  formatTimestampDateTimeIst,
+  formatTimestampStatusDateIst,
+} from "@/lib/dateFormat"
+
 export type StudentStatus = "active" | "graduated" | "left"
 
 export function getTodayIsoDateIst(): string {
@@ -16,38 +21,11 @@ export function formatInr(paise: number): string {
 }
 
 export function formatStatusDate(value: string | null): string {
-  if (!value) return "—"
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const parsed = new Date(`${value}T00:00:00Z`)
-    if (Number.isNaN(parsed.getTime())) return value
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(parsed)
-  }
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(parsed)
+  return formatTimestampStatusDateIst(value)
 }
 
 export function formatDateTimeIst(iso: string): string {
-  const parsed = new Date(iso)
-  if (Number.isNaN(parsed.getTime())) return iso
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(parsed)
+  return formatTimestampDateTimeIst(iso)
 }
 
 export function normalizeStatusDateToIst(value: string | null): string | null {

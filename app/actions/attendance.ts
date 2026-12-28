@@ -13,6 +13,7 @@ import {
 import { getAuth } from "@/lib/auth/config"
 import { normalizeStatusDateToIst } from "@/lib/studentLifecycle/format"
 import {
+  getActiveAttendanceAcademicYear,
   getAttendanceSections,
   getTodayIsoDate,
   isAttendanceRosterEligible,
@@ -77,6 +78,20 @@ export async function saveDailyAttendanceAction(input: {
   const today = getTodayIsoDate()
   if (validInput.attendanceDate > today) {
     return { ok: false, error: "Cannot mark attendance for a future date." }
+  }
+
+  const activeYear = await getActiveAttendanceAcademicYear()
+  if (!activeYear) {
+    return { ok: false, error: "No active academic year is configured." }
+  }
+  if (
+    validInput.attendanceDate < activeYear.startDate ||
+    validInput.attendanceDate > activeYear.endDate
+  ) {
+    return {
+      ok: false,
+      error: `Attendance date must fall within the active academic year (${activeYear.startDate} to ${activeYear.endDate}).`,
+    }
   }
 
   const allowedSections = await getAttendanceSections({

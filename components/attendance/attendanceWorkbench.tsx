@@ -45,7 +45,9 @@ type Props = {
   date: string
   month: string
   today: string
+  minDate: string
   maxDate: string
+  minMonth: string
   maxMonth: string
   academicYearLabel: string | null
   dailyWorkspace: {
@@ -76,7 +78,9 @@ export function AttendanceWorkbench({
   date,
   month,
   today,
+  minDate,
   maxDate,
+  minMonth,
   maxMonth,
   academicYearLabel,
   dailyWorkspace,
@@ -154,7 +158,9 @@ export function AttendanceWorkbench({
     pendingSections.find((s) => s.sectionId !== selectedSection.sectionId) ??
     null
 
+  const canPrevDate = date > minDate
   const canNextDate = date < maxDate
+  const canPrevMonth = month > minMonth
   const canNextMonth = month < maxMonth
 
   return (
@@ -261,19 +267,28 @@ export function AttendanceWorkbench({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => confirmNavigate({ date: shiftIsoDate(date, -1) })}
+                onClick={() => {
+                  const prevDate = shiftIsoDate(date, -1)
+                  if (prevDate >= minDate) confirmNavigate({ date: prevDate })
+                }}
+                disabled={!canPrevDate}
                 aria-label="Previous day"
-                className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted"
+                className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted disabled:opacity-40"
               >
                 <ChevronLeft className="size-4" />
               </button>
 
               <input
                 type="date"
+                min={minDate}
                 max={maxDate}
                 value={date}
                 onChange={(e) => {
-                  if (e.target.value && e.target.value <= maxDate) {
+                  if (
+                    e.target.value &&
+                    e.target.value >= minDate &&
+                    e.target.value <= maxDate
+                  ) {
                     confirmNavigate({ date: e.target.value })
                   }
                 }}
@@ -308,19 +323,30 @@ export function AttendanceWorkbench({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => confirmNavigate({ month: shiftMonth(month, -1) })}
+                onClick={() => {
+                  const prevMonth = shiftMonth(month, -1)
+                  if (prevMonth >= minMonth) {
+                    confirmNavigate({ month: prevMonth })
+                  }
+                }}
+                disabled={!canPrevMonth}
                 aria-label="Previous month"
-                className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted"
+                className="inline-flex size-9 items-center justify-center rounded-lg border border-input bg-background text-foreground hover:bg-muted disabled:opacity-40"
               >
                 <ChevronLeft className="size-4" />
               </button>
 
               <input
                 type="month"
+                min={minMonth}
                 max={maxMonth}
                 value={month}
                 onChange={(e) => {
-                  if (e.target.value && e.target.value <= maxMonth) {
+                  if (
+                    e.target.value &&
+                    e.target.value >= minMonth &&
+                    e.target.value <= maxMonth
+                  ) {
                     confirmNavigate({ month: e.target.value })
                   }
                 }}

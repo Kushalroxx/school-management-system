@@ -319,9 +319,15 @@ export async function getPaperClashesForOffering(
         sectionName: sections.name,
       })
       .from(enrollments)
+      .innerJoin(students, eq(enrollments.userId, students.userId))
       .innerJoin(users, eq(enrollments.userId, users.id))
       .innerJoin(sections, eq(enrollments.sectionId, sections.id))
-      .where(eq(enrollments.academicYearClassId, academicYearClassId)),
+      .where(
+        and(
+          eq(enrollments.academicYearClassId, academicYearClassId),
+          eq(students.status, "active")
+        )
+      ),
     db
       .select({
         applicationId: enrollmentSubjects.applicationId,
@@ -346,6 +352,8 @@ export async function getPaperClashesForOffering(
       const first = paperRows[i]
       const second = paperRows[j]
       if (
+        first.examId !== second.examId ||
+        first.semester !== second.semester ||
         first.examDate !== second.examDate ||
         first.startTime >= second.endTime ||
         second.startTime >= first.endTime

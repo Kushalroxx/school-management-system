@@ -2,6 +2,7 @@
 
 import { useTransition } from "react"
 import { deleteNoticeAction } from "@/app/actions/notices"
+import { formatTimestampDateShortIst } from "@/lib/dateFormat"
 import type { NoticeItem } from "@/lib/notices/queries"
 
 type Props = {
@@ -42,11 +43,7 @@ export function NoticeCard({ notice, canDelete = false }: Props) {
 
         <div className="flex items-center gap-3">
           <time className="text-xs text-muted-foreground">
-            {new Date(notice.createdAt).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })}
+            {formatTimestampDateShortIst(notice.createdAt)}
           </time>
 
           {canDelete && (

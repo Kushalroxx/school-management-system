@@ -118,6 +118,107 @@ export type ExamResultWorkspace = {
   changedSincePublication: boolean
 }
 
+type ResultSnapshotSubject = {
+  paperId: number
+  subjectId: number
+  maxMarks: number
+  score: number | null
+  isAbsent: boolean
+  percentage: number
+  grade: string
+  passed: boolean
+}
+
+type ResultSnapshotPreview = {
+  applicationId: number
+  totalScore: number
+  totalMaxMarks: number
+  percentage: number
+  grade: string
+  passed: boolean
+  subjectCount: number
+  subjects: ResultSnapshotSubject[]
+}
+
+type PublishedResultSnapshotRow = {
+  applicationId: number
+  totalScore: number
+  totalMaxMarks: number
+  percentage: number
+  grade: string
+  passed: boolean
+  subjectCount: number
+}
+
+type PublishedSubjectSnapshotRow = {
+  applicationId: number
+  paperId: number
+  subjectId: number
+  maxMarks: number
+  score: number | null
+  isAbsent: boolean
+  percentage: number
+  grade: string
+  passed: boolean
+}
+
+function publishedSnapshotMatchesPreviews(
+  previews: ResultSnapshotPreview[],
+  publishedResults: PublishedResultSnapshotRow[],
+  publishedSubjects: PublishedSubjectSnapshotRow[]
+) {
+  if (publishedResults.length !== previews.length) {
+    return false
+  }
+
+  const publishedResultsByApplication = new Map(
+    publishedResults.map((result) => [result.applicationId, result])
+  )
+  const publishedSubjectsByKey = new Map(
+    publishedSubjects.map((subject) => [
+      `${subject.applicationId}:${subject.paperId}`,
+      subject,
+    ])
+  )
+
+  let expectedSubjectCount = 0
+  for (const preview of previews) {
+    const published = publishedResultsByApplication.get(preview.applicationId)
+    if (
+      !published ||
+      published.totalScore !== preview.totalScore ||
+      published.totalMaxMarks !== preview.totalMaxMarks ||
+      published.percentage !== preview.percentage ||
+      published.grade !== preview.grade ||
+      published.passed !== preview.passed ||
+      published.subjectCount !== preview.subjectCount
+    ) {
+      return false
+    }
+
+    expectedSubjectCount += preview.subjects.length
+    for (const subject of preview.subjects) {
+      const publishedSubject = publishedSubjectsByKey.get(
+        `${preview.applicationId}:${subject.paperId}`
+      )
+      if (
+        !publishedSubject ||
+        publishedSubject.subjectId !== subject.subjectId ||
+        publishedSubject.maxMarks !== subject.maxMarks ||
+        publishedSubject.score !== subject.score ||
+        publishedSubject.isAbsent !== subject.isAbsent ||
+        publishedSubject.percentage !== subject.percentage ||
+        publishedSubject.grade !== subject.grade ||
+        publishedSubject.passed !== subject.passed
+      ) {
+        return false
+      }
+    }
+  }
+
+  return publishedSubjects.length === expectedSubjectCount
+}
+
 export async function getResultExams(): Promise<ResultExamSummary[]> {
   const db = getDb()
   const rows = await db
@@ -256,10 +357,34 @@ export async function getExamResultWorkspace(
           .from(marks)
           .where(inArray(marks.paperId, paperIds))
       : []
-  const publishedRows = await db
-    .select({ applicationId: studentResults.applicationId })
-    .from(studentResults)
-    .where(eq(studentResults.examId, examId))
+  const [publishedRows, publishedSubjectRows] = await Promise.all([
+    db
+      .select({
+        applicationId: studentResults.applicationId,
+        totalScore: studentResults.totalScore,
+        totalMaxMarks: studentResults.totalMaxMarks,
+        percentage: studentResults.percentage,
+        grade: studentResults.grade,
+        passed: studentResults.passed,
+        subjectCount: studentResults.subjectCount,
+      })
+      .from(studentResults)
+      .where(eq(studentResults.examId, examId)),
+    db
+      .select({
+        applicationId: studentResultSubjects.applicationId,
+        paperId: studentResultSubjects.paperId,
+        subjectId: studentResultSubjects.subjectId,
+        maxMarks: studentResultSubjects.maxMarks,
+        score: studentResultSubjects.score,
+        isAbsent: studentResultSubjects.isAbsent,
+        percentage: studentResultSubjects.percentage,
+        grade: studentResultSubjects.grade,
+        passed: studentResultSubjects.passed,
+      })
+      .from(studentResultSubjects)
+      .where(eq(studentResultSubjects.examId, examId)),
+  ])
 
   const [publicationPublisher] = exam.publishedBy
     ? await db
@@ -457,7 +582,13 @@ export async function getExamResultWorkspace(
     publication,
     changedSincePublication: Boolean(
       publication &&
-        ((latestMarkUpdatedAt && latestMarkUpdatedAt > publication.updatedAt) ||
+        (!publishedSnapshotMatchesPreviews(
+          previews,
+          publishedRows,
+          publishedSubjectRows
+        ) ||
+          (latestMarkUpdatedAt &&
+            latestMarkUpdatedAt > publication.updatedAt) ||
           exam.ruleUpdatedAt > publication.updatedAt)
     ),
   }
@@ -494,7 +625,7 @@ export async function publishExamResults(
     }
   }
 
-  if (workspace.previews.length === 0) {
+  if (workspace.previews.length === 0 && !workspace.publication) {
     return {
       ok: false,
       error:
@@ -525,35 +656,11 @@ export async function publishExamResults(
           updatedAt: now,
         },
       }),
+    db
+      .delete(studentResultSubjects)
+      .where(eq(studentResultSubjects.examId, examId)),
+    db.delete(studentResults).where(eq(studentResults.examId, examId)),
   ]
-
-  const applicationIds = workspace.previews.map(
-    (preview) => preview.applicationId
-  )
-  for (let index = 0; index < applicationIds.length; index += 80) {
-    const applicationIdChunk = applicationIds.slice(index, index + 80)
-    operations.unshift(
-      db
-        .delete(studentResultSubjects)
-        .where(
-          and(
-            eq(studentResultSubjects.examId, examId),
-            inArray(
-              studentResultSubjects.applicationId,
-              applicationIdChunk
-            )
-          )
-        ),
-      db
-        .delete(studentResults)
-        .where(
-          and(
-            eq(studentResults.examId, examId),
-            inArray(studentResults.applicationId, applicationIdChunk)
-          )
-        )
-    )
-  }
 
   const resultValues = workspace.previews.map((preview) => ({
     examId,
@@ -835,57 +942,93 @@ export async function getExamResultPendingSummaries(): Promise<
     markRows,
     enrollmentRows,
     resultRows,
+    subjectResultRows,
     publicationRows,
-  ] =
-    await Promise.all([
-      db
-        .select({
-          id: papers.id,
-          examId: papers.examId,
-          academicYearClassId: papers.academicYearClassId,
-          subjectId: papers.subjectId,
-          examDate: papers.examDate,
-        })
-        .from(papers),
-      db
-        .select({
-          applicationId: enrollmentSubjects.applicationId,
-          academicYearClassId: enrollmentSubjects.academicYearClassId,
-          subjectId: enrollmentSubjects.subjectId,
-        })
-        .from(enrollmentSubjects),
-      db
-        .select({
-          paperId: marks.paperId,
-          applicationId: marks.applicationId,
-          updatedAt: marks.updatedAt,
-        })
-        .from(marks),
-      db
-        .select({
-          applicationId: enrollments.applicationId,
-          academicYearClassId: enrollments.academicYearClassId,
-          status: students.status,
-          statusChangedAt: students.statusChangedAt,
-        })
-        .from(enrollments)
-        .innerJoin(students, eq(enrollments.userId, students.userId)),
-      db
-        .select({
-          examId: studentResults.examId,
-          applicationId: studentResults.applicationId,
-        })
-        .from(studentResults),
-      db
-        .select({
-          examId: resultPublications.examId,
-          updatedAt: resultPublications.updatedAt,
-        })
-        .from(resultPublications),
-    ])
+    boardRuleRows,
+  ] = await Promise.all([
+    db
+      .select({
+        id: papers.id,
+        examId: papers.examId,
+        academicYearClassId: papers.academicYearClassId,
+        subjectId: papers.subjectId,
+        examDate: papers.examDate,
+        maxMarks: papers.maxMarks,
+      })
+      .from(papers),
+    db
+      .select({
+        applicationId: enrollmentSubjects.applicationId,
+        academicYearClassId: enrollmentSubjects.academicYearClassId,
+        subjectId: enrollmentSubjects.subjectId,
+      })
+      .from(enrollmentSubjects),
+    db
+      .select({
+        paperId: marks.paperId,
+        applicationId: marks.applicationId,
+        score: marks.score,
+        isAbsent: marks.isAbsent,
+        updatedAt: marks.updatedAt,
+      })
+      .from(marks),
+    db
+      .select({
+        applicationId: enrollments.applicationId,
+        academicYearClassId: enrollments.academicYearClassId,
+        status: students.status,
+        statusChangedAt: students.statusChangedAt,
+      })
+      .from(enrollments)
+      .innerJoin(students, eq(enrollments.userId, students.userId)),
+    db
+      .select({
+        examId: studentResults.examId,
+        applicationId: studentResults.applicationId,
+        totalScore: studentResults.totalScore,
+        totalMaxMarks: studentResults.totalMaxMarks,
+        percentage: studentResults.percentage,
+        grade: studentResults.grade,
+        passed: studentResults.passed,
+        subjectCount: studentResults.subjectCount,
+      })
+      .from(studentResults),
+    db
+      .select({
+        examId: studentResultSubjects.examId,
+        applicationId: studentResultSubjects.applicationId,
+        paperId: studentResultSubjects.paperId,
+        subjectId: studentResultSubjects.subjectId,
+        maxMarks: studentResultSubjects.maxMarks,
+        score: studentResultSubjects.score,
+        isAbsent: studentResultSubjects.isAbsent,
+        percentage: studentResultSubjects.percentage,
+        grade: studentResultSubjects.grade,
+        passed: studentResultSubjects.passed,
+      })
+      .from(studentResultSubjects),
+    db
+      .select({
+        examId: resultPublications.examId,
+        updatedAt: resultPublications.updatedAt,
+      })
+      .from(resultPublications),
+    db
+      .select({
+        academicYearClassId: boardRules.academicYearClassId,
+        gradeScale: boardRules.gradeScale,
+      })
+      .from(boardRules),
+  ])
 
   const publicationUpdatedByExam = new Map(
     publicationRows.map((row) => [row.examId, row.updatedAt])
+  )
+  const gradeScaleByOffering = new Map(
+    boardRuleRows.map((row) => [
+      row.academicYearClassId,
+      parseGradeScale(row.gradeScale),
+    ])
   )
   const enrolledByOffering = new Map<number, typeof enrollmentRows>()
   for (const enrollment of enrollmentRows) {
@@ -894,8 +1037,8 @@ export async function getExamResultPendingSummaries(): Promise<
     enrolledByOffering.set(enrollment.academicYearClassId, rows)
   }
 
-  const markedKeys = new Set(
-    markRows.map((mark) => `${mark.paperId}:${mark.applicationId}`)
+  const markByKey = new Map(
+    markRows.map((mark) => [`${mark.paperId}:${mark.applicationId}`, mark])
   )
   const latestMarkUpdatedByExam = new Map<number, string>()
   const paperExamById = new Map(paperRows.map((paper) => [paper.id, paper.examId]))
@@ -912,11 +1055,45 @@ export async function getExamResultPendingSummaries(): Promise<
     }
   }
   const publishedApplicationsByExam = new Map<number, Set<number>>()
+  const publishedResultsByExam = new Map<
+    number,
+    PublishedResultSnapshotRow[]
+  >()
   for (const result of resultRows) {
     const applications =
       publishedApplicationsByExam.get(result.examId) ?? new Set<number>()
     applications.add(result.applicationId)
     publishedApplicationsByExam.set(result.examId, applications)
+    const results = publishedResultsByExam.get(result.examId) ?? []
+    results.push({
+      applicationId: result.applicationId,
+      totalScore: result.totalScore,
+      totalMaxMarks: result.totalMaxMarks,
+      percentage: result.percentage,
+      grade: result.grade,
+      passed: result.passed,
+      subjectCount: result.subjectCount,
+    })
+    publishedResultsByExam.set(result.examId, results)
+  }
+  const publishedSubjectsByExam = new Map<
+    number,
+    PublishedSubjectSnapshotRow[]
+  >()
+  for (const subjectResult of subjectResultRows) {
+    const subjects = publishedSubjectsByExam.get(subjectResult.examId) ?? []
+    subjects.push({
+      applicationId: subjectResult.applicationId,
+      paperId: subjectResult.paperId,
+      subjectId: subjectResult.subjectId,
+      maxMarks: subjectResult.maxMarks,
+      score: subjectResult.score,
+      isAbsent: subjectResult.isAbsent,
+      percentage: subjectResult.percentage,
+      grade: subjectResult.grade,
+      passed: subjectResult.passed,
+    })
+    publishedSubjectsByExam.set(subjectResult.examId, subjects)
   }
 
   const summaries: ExamResultPendingSummary[] = []
@@ -975,13 +1152,94 @@ export async function getExamResultPendingSummaries(): Promise<
       for (const choice of offeringChoices) {
         if (choice.subjectId !== paper.subjectId) continue
         expectedMarks += 1
-        if (!markedKeys.has(`${paper.id}:${choice.applicationId}`)) {
+        if (!markByKey.has(`${paper.id}:${choice.applicationId}`)) {
           missingMarks += 1
         }
       }
     }
 
     if (expectedMarks === 0) continue
+
+    const gradeScale =
+      gradeScaleByOffering.get(exam.academicYearClassId) ??
+      parseGradeScale(undefined)
+    const paperBySubjectId = new Map(
+      offeringPapers.map((paper) => [paper.subjectId, paper])
+    )
+    const choicesByApplication = new Map<number, Set<number>>()
+    for (const choice of offeringChoices) {
+      const chosen = choicesByApplication.get(choice.applicationId) ?? new Set<number>()
+      chosen.add(choice.subjectId)
+      choicesByApplication.set(choice.applicationId, chosen)
+    }
+
+    const previews: ResultSnapshotPreview[] = []
+    for (const student of enrolledStudents) {
+      if (!enrolledApplications.has(student.applicationId)) continue
+      const chosenSubjectIds = choicesByApplication.get(student.applicationId)
+      if (!chosenSubjectIds || chosenSubjectIds.size === 0) continue
+
+      const applicablePapers = [...chosenSubjectIds]
+        .map((subjectId) => paperBySubjectId.get(subjectId))
+        .filter((paper): paper is (typeof offeringPapers)[number] =>
+          Boolean(paper)
+        )
+      if (applicablePapers.length === 0) continue
+
+      const subjectRows: ResultSnapshotSubject[] = []
+      let allPresent = true
+      for (const paper of applicablePapers) {
+        const mark = markByKey.get(`${paper.id}:${student.applicationId}`)
+        if (!mark) {
+          allPresent = false
+          continue
+        }
+
+        const rawPercentage = mark.isAbsent
+          ? 0
+          : ((mark.score ?? 0) / paper.maxMarks) * 100
+        const passed = !mark.isAbsent && rawPercentage >= exam.passPercentage
+        const percentage = Math.round(rawPercentage)
+        subjectRows.push({
+          paperId: paper.id,
+          subjectId: paper.subjectId,
+          maxMarks: paper.maxMarks,
+          score: mark.isAbsent ? null : mark.score,
+          isAbsent: mark.isAbsent,
+          percentage,
+          grade: computeGrade(percentage, passed, gradeScale),
+          passed,
+        })
+      }
+
+      if (!allPresent) continue
+
+      const totalScore = subjectRows.reduce(
+        (sum, subject) => sum + (subject.isAbsent ? 0 : (subject.score ?? 0)),
+        0
+      )
+      const totalMaxMarks = subjectRows.reduce(
+        (sum, subject) => sum + subject.maxMarks,
+        0
+      )
+      const aggregatePercentage =
+        totalMaxMarks > 0 ? (totalScore / totalMaxMarks) * 100 : 0
+      const percentage = Math.round(aggregatePercentage)
+      const passed =
+        subjectRows.every((subject) => subject.passed) &&
+        aggregatePercentage >= exam.passPercentage
+
+      previews.push({
+        applicationId: student.applicationId,
+        totalScore,
+        totalMaxMarks,
+        percentage,
+        grade: computeGrade(percentage, passed, gradeScale),
+        passed,
+        subjectCount: subjectRows.length,
+        subjects: subjectRows,
+      })
+    }
 
     const publicationUpdatedAt = publicationUpdatedByExam.get(exam.id)
     const latestMarkUpdatedAt = latestMarkUpdatedByExam.get(exam.id)
@@ -994,8 +1252,13 @@ export async function getExamResultPendingSummaries(): Promise<
       published: Boolean(exam.publishedAt),
       changedSincePublication: Boolean(
         publicationUpdatedAt &&
-          ((latestMarkUpdatedAt &&
-            latestMarkUpdatedAt > publicationUpdatedAt) ||
+          (!publishedSnapshotMatchesPreviews(
+            previews,
+            publishedResultsByExam.get(exam.id) ?? [],
+            publishedSubjectsByExam.get(exam.id) ?? []
+          ) ||
+            (latestMarkUpdatedAt &&
+              latestMarkUpdatedAt > publicationUpdatedAt) ||
             exam.ruleUpdatedAt > publicationUpdatedAt)
       ),
     })

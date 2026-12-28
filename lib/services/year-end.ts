@@ -1,7 +1,18 @@
 import "server-only"
 
 import type { BatchItem } from "drizzle-orm/batch"
-import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  notExists,
+  sql,
+} from "drizzle-orm"
 import { alias } from "drizzle-orm/sqlite-core"
 
 import { getDb } from "@/lib/db"
@@ -49,6 +60,25 @@ function promotionSubjectInsertOperations(
         promotionId,
         subjectId,
       }))
+    )
+  )
+}
+
+function promotionSubjectInsertOperationsForSource(
+  sourceApplicationId: number,
+  subjectIds: number[]
+): BatchItem<"sqlite">[] {
+  const db = getDb()
+  return chunkValues(subjectIds, 40).map((chunk) =>
+    db.insert(studentPromotionSubjects).select(
+      db
+        .select({
+          promotionId: studentPromotions.id,
+          subjectId: subjects.id,
+        })
+        .from(studentPromotions)
+        .innerJoin(subjects, inArray(subjects.id, chunk))
+        .where(eq(studentPromotions.sourceApplicationId, sourceApplicationId))
     )
   )
 }
@@ -1322,9 +1352,8 @@ export async function applyYearEndDecisions(input: {
           )
         )
       } else {
-        const [inserted] = await db
-          .insert(studentPromotions)
-          .values({
+        ops.push(
+          db.insert(studentPromotions).values({
             sourceAcademicYearId: sourceYear.id,
             sourceAcademicYearClassId: source.academicYearClassId,
             sourceApplicationId: source.applicationId,
@@ -1332,27 +1361,16 @@ export async function applyYearEndDecisions(input: {
             ...promotionValues,
             createdBy: input.adminId,
             createdAt: now,
-          })
-          .returning({ id: studentPromotions.id })
-        if (!inserted) {
-          throw new Error("The year-end record could not be saved.")
-        }
-        const subjectOps = promotionSubjectInsertOperations(
-          inserted.id,
-          prefill.subjectIds
+          }),
+          ...promotionSubjectInsertOperationsForSource(
+            source.applicationId,
+            prefill.subjectIds
+          )
         )
-        const [firstSubjectOperation, ...remainingSubjectOperations] =
-          subjectOps
-        if (firstSubjectOperation) {
-          await db.batch([
-            firstSubjectOperation,
-            ...remainingSubjectOperations,
-          ])
-        }
       }
 
-      if (existing) {
-        const [firstOperation, ...remaining] = ops
+      const [firstOperation, ...remaining] = ops
+      if (firstOperation) {
         await db.batch([firstOperation, ...remaining])
       }
 
@@ -1681,48 +1699,89 @@ export async function placePromotedStudent(input: {
 
   const now = new Date().toISOString()
 
+  const sourceApplication = alias(
+    admissionApplications,
+    "promotion_source_application"
+  )
+
   const insertApplication = db
     .insert(admissionApplications)
     .select(
-      sql`
-        select
-          null,
-          p.user_id,
-          p.target_academic_year_class_id,
-          p.target_stream_id,
-          src.date_of_birth,
-          src.gender,
-          src.guardian_name,
-          src.guardian_phone,
-          src.address,
-          src.previous_school,
-          src.photo_key,
-          'promotion',
-          'approved',
-          '',
-          ${input.adminId},
-          ${now},
-          ${now},
-          0
-        from ${studentPromotions} p
-        join ${admissionApplications} src on src.id = p.source_application_id
-        join ${students} st on st.user_id = p.user_id and st.status = 'active'
-        where p.id = ${promotion.id}
-          and p.decision in ('promote', 'repeat')
-          and p.status = 'choice_approved'
-          and p.target_academic_year_class_id is not null
-          and p.target_academic_year_id is not null
-          and not exists (
-            select 1 from ${admissionApplications} a
-            where a.user_id = p.user_id
-              and a.academic_year_class_id = p.target_academic_year_class_id
+      db
+        .select({
+          id: sql<number | null>`null`.as("id"),
+          userId: studentPromotions.userId,
+          academicYearClassId: sql<number>`coalesce(${studentPromotions.targetAcademicYearClassId}, 0)`.as(
+            "academic_year_class_id"
+          ),
+          streamId: studentPromotions.targetStreamId,
+          dateOfBirth: sourceApplication.dateOfBirth,
+          gender: sourceApplication.gender,
+          guardianName: sourceApplication.guardianName,
+          guardianPhone: sourceApplication.guardianPhone,
+          address: sourceApplication.address,
+          previousSchool: sourceApplication.previousSchool,
+          photoKey: sourceApplication.photoKey,
+          source: sql<"promotion">`'promotion'`.as("source"),
+          status: sql<"approved">`'approved'`.as("status"),
+          adminMessage: sql<string>`''`.as("admin_message"),
+          reviewedBy: sql<string>`${input.adminId}`.as("reviewed_by"),
+          createdAt: sql<string>`${now}`.as("created_at"),
+          updatedAt: sql<string>`${now}`.as("updated_at"),
+          revision: sql<number>`0`.as("revision"),
+        })
+        .from(studentPromotions)
+        .innerJoin(
+          sourceApplication,
+          eq(sourceApplication.id, studentPromotions.sourceApplicationId)
+        )
+        .innerJoin(
+          students,
+          and(
+            eq(students.userId, studentPromotions.userId),
+            eq(students.status, "active")
           )
-          and not exists (
-            select 1 from ${enrollments} e
-            where e.user_id = p.user_id
-              and e.academic_year_class_id = p.target_academic_year_class_id
+        )
+        .where(
+          and(
+            eq(studentPromotions.id, promotion.id),
+            inArray(studentPromotions.decision, ["promote", "repeat"]),
+            eq(studentPromotions.status, "choice_approved"),
+            isNotNull(studentPromotions.targetAcademicYearClassId),
+            isNotNull(studentPromotions.targetAcademicYearId),
+            notExists(
+              db
+                .select({ id: admissionApplications.id })
+                .from(admissionApplications)
+                .where(
+                  and(
+                    eq(
+                      admissionApplications.userId,
+                      studentPromotions.userId
+                    ),
+                    eq(
+                      admissionApplications.academicYearClassId,
+                      studentPromotions.targetAcademicYearClassId
+                    )
+                  )
+                )
+            ),
+            notExists(
+              db
+                .select({ applicationId: enrollments.applicationId })
+                .from(enrollments)
+                .where(
+                  and(
+                    eq(enrollments.userId, studentPromotions.userId),
+                    eq(
+                      enrollments.academicYearClassId,
+                      studentPromotions.targetAcademicYearClassId
+                    )
+                  )
+                )
+            )
           )
-      `
+        )
     )
     .returning({ id: admissionApplications.id })
 

@@ -91,13 +91,15 @@ to that tunnel URL. Test production uploads against the deployed Worker URL.
    npm run db:seed:demo
    ```
 
-   This adds classes 11 and 12, streams, subjects, board rules, exam papers, sections, a teacher assigned to Class 11 Section A Physics, and four enrolled students. It is safe to re-run and does not delete existing data.
+   This seeds coverage for every workflow: class 11/12 setup, streams, subjects, board rules, exams, sections, a teacher assigned to Class 11 Section A Physics, eight active students across Class 11 A/B and Class 12 A, four sample admission applications (submitted, changes needed, rejected, approved awaiting section placement), semester 1 fee dues with full/partial/unpaid payments and receipts, pending and approved admit-card exception samples, Class 12 semester 1 published results, three Class 11 students staged for promotion to 2027-28 Class 12, and two archived former students (graduated and left) with 2025-26 history and fees. It is safe to re-run and does not delete existing data.
 
    Demo logins:
    - **Teacher:** `teacher@example.com` / `Teacher@123456`
-   - **Students:** `student1@example.com` through `student4@example.com` / `Student@123456`
+   - **Students:** `student1@example.com` through `student8@example.com` / `Student@123456`
+   - **Applicants:** `applicant1@example.com` through `applicant4@example.com` / `Student@123456`
+   - **Alumni:** `alumni1@example.com`, `alumni2@example.com` / `Student@123456`
 
-   Use `/admin/marks`, `/teacher/marks`, and `/student/exams` to test marks entry and exam schedules. Student schedules only show papers for the student's approved subjects.
+   Use `/admin/marks`, `/teacher/marks`, `/admin/results`, `/student/exams`, `/admin/year-end`, and `/admin/student-lifecycle` to test marks entry, published results, year-end promotion, and archived student history. Student schedules only show papers for the student's approved subjects.
 
 6. Run the Next.js dev server (uses local D1 via `initOpenNextCloudflareForDev()`):
    ```bash

@@ -4,11 +4,11 @@ import { useActionState, useState } from "react"
 
 import { applyPromotionDecisionsAction } from "@/app/actions/year-end"
 import { Button } from "@/components/ui/button"
+import { formatInr } from "@/lib/studentLifecycle/format"
 import {
   emptyYearEndActionState,
   type YearEndActionState,
 } from "@/lib/validations/year-end"
-import { formatInr } from "@/lib/studentLifecycle/format"
 
 export function PromotionDecisionForm({
   sourceYearId,
@@ -25,57 +25,99 @@ export function PromotionDecisionForm({
   studentName: string
   unpaidBalancePaise: number
 }) {
-  const [decision, setDecision] = useState(currentDecision ?? "promote")
+  const hasTargetYear = targetYearId !== null
+  const [decision, setDecision] = useState<"promote" | "repeat" | "graduate">(
+    currentDecision ?? (hasTargetYear ? "promote" : "graduate")
+  )
+  const [acknowledged, setAcknowledged] = useState(false)
   const [state, formAction, pending] = useActionState<
     YearEndActionState,
     FormData
   >(applyPromotionDecisionsAction, emptyYearEndActionState)
 
+  const effectiveDecision =
+    !hasTargetYear && decision !== "graduate" ? "graduate" : decision
+  const needsConfirm = effectiveDecision === "graduate"
+
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form action={formAction} className="space-y-2">
       <input name="sourceYearId" type="hidden" value={sourceYearId} />
       <input name="targetYearId" type="hidden" value={targetYearId ?? ""} />
       <input name="applicationIds" type="hidden" value={applicationId} />
-      <select
-        aria-label="Year-end decision"
-        className="h-9 rounded-lg border bg-background px-2 text-sm"
-        onChange={(event) => {
-          const value = event.currentTarget.value
-          if (value === "promote" || value === "repeat" || value === "graduate") {
-            setDecision(value)
-          }
-        }}
-        value={decision}
-        name="decision"
-      >
-        <option value="promote">Promote</option>
-        <option value="repeat">Repeat</option>
-        <option value="graduate">Graduate</option>
-      </select>
-      {decision === "graduate" ? (
-        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+
+      <div className="flex items-center gap-2">
+        <select
+          aria-label={`Year-end decision for ${studentName}`}
+          className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm"
+          name="decision"
+          onChange={(event) => {
+            const value = event.currentTarget.value
+            if (
+              value === "promote" ||
+              value === "repeat" ||
+              value === "graduate"
+            ) {
+              setDecision(value)
+              setAcknowledged(false)
+            }
+          }}
+          value={effectiveDecision}
+        >
+          <option disabled={!hasTargetYear} value="promote">
+            Promote
+          </option>
+          <option disabled={!hasTargetYear} value="repeat">
+            Repeat
+          </option>
+          <option value="graduate">Graduate</option>
+        </select>
+        <Button
+          disabled={pending || (needsConfirm && !acknowledged)}
+          size="sm"
+          type="submit"
+          variant={currentDecision ? "outline" : "default"}
+        >
+          {pending ? "Saving..." : "Apply"}
+        </Button>
+      </div>
+
+      {!hasTargetYear ? (
+        <p className="text-[11px] text-muted-foreground">
+          Select a destination year above to enable Promote or Repeat.
+        </p>
+      ) : null}
+
+      {needsConfirm ? (
+        <label
+          className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+            unpaidBalancePaise > 0
+              ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+              : "bg-background text-muted-foreground"
+          }`}
+        >
           <input
+            checked={acknowledged}
             className="mt-0.5"
             name="acknowledgeUnpaidBalance"
+            onChange={(event) => setAcknowledged(event.currentTarget.checked)}
             type="checkbox"
             value="true"
           />
           <span>
-            I reviewed {studentName}&apos;s all-year balance of{" "}
-            {formatInr(unpaidBalancePaise)} shown above and acknowledge it.
+            {unpaidBalancePaise > 0
+              ? `I acknowledge ${studentName}'s unpaid balance of ${formatInr(unpaidBalancePaise)}.`
+              : `Confirm graduating ${studentName} (no unpaid balance).`}
           </span>
         </label>
       ) : null}
-      <Button disabled={pending} size="sm" type="submit" variant="outline">
-        {pending ? "Saving..." : "Apply"}
-      </Button>
+
       {state.message ? (
         <p
           aria-live="polite"
           className={
             state.success
-              ? "w-full text-xs font-medium text-primary"
-              : "w-full text-xs font-medium text-destructive"
+              ? "text-xs font-medium text-primary"
+              : "text-xs font-medium text-destructive"
           }
         >
           {state.message}

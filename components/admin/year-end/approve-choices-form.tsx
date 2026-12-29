@@ -9,7 +9,13 @@ import {
   type YearEndActionState,
 } from "@/lib/validations/year-end"
 
-export function ApproveChoicesForm({ promotionId }: { promotionId: number }) {
+export function ApproveChoicesForm({
+  promotionId,
+  hasIssues = false,
+}: {
+  promotionId: number
+  hasIssues?: boolean
+}) {
   const [state, formAction, pending] = useActionState<
     YearEndActionState,
     FormData
@@ -18,7 +24,12 @@ export function ApproveChoicesForm({ promotionId }: { promotionId: number }) {
   return (
     <form action={formAction} className="space-y-2">
       <input name="promotionId" type="hidden" value={promotionId} />
-      <Button disabled={pending} size="sm" type="submit">
+      {hasIssues ? (
+        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+          Check the warnings on the left before approving.
+        </p>
+      ) : null}
+      <Button className="w-full" disabled={pending} size="sm" type="submit">
         {pending ? "Approving..." : "Approve choices"}
       </Button>
       {state.message ? (
